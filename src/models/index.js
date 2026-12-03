@@ -1,0 +1,32 @@
+const sequelize = require('../config/database');
+const Course = require('./Course');
+const Module = require('./Module');
+const Block = require('./Block');
+
+// Associations
+Course.hasMany(Module, {
+  foreignKey: 'courseId',
+  as: 'modules',
+  onDelete: 'CASCADE',
+});
+Module.belongsTo(Course, {
+  foreignKey: 'courseId',
+  as: 'course',
+});
+
+Module.hasMany(Block, {
+  foreignKey: 'moduleId',
+  as: 'blocks',
+  onDelete: 'CASCADE',
+});
+Block.belongsTo(Module, {
+  foreignKey: 'moduleId',
+  as: 'module',
+});
+
+module.exports = {
+  sequelize,
+  Course,
+  Module,
+  Block,
+};
