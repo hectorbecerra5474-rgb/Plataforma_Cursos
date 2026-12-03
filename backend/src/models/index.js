@@ -2,6 +2,7 @@ const sequelize = require('../config/database');
 const Course = require('./Course');
 const Module = require('./Module');
 const Block = require('./Block');
+const User = require('./User');
 
 // Associations
 Course.hasMany(Module, {
@@ -29,4 +30,5 @@ module.exports = {
   Course,
   Module,
   Block,
+  User,
 };

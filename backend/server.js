@@ -1,18 +1,24 @@
 require('dotenv').config();
 const express = require('express');
+const cors = require('cors');
 const { sequelize } = require('./src/models');
+const authRoutes = require('./src/routes/authRoutes');
 const moduleRoutes = require('./src/routes/moduleRoutes');
 const blockRoutes = require('./src/routes/blockRoutes');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
+app.use(cors());
 app.use(express.json());
 
 // Healthcheck endpoint (useful for Render deployment)
 app.get('/health', (_req, res) => {
   res.status(200).json({ status: 'ok' });
 });
+
+// Public & protected auth routes
+app.use('/api/auth', authRoutes);
 
 // Protected LMS API routes
 app.use('/api/modules', moduleRoutes);
