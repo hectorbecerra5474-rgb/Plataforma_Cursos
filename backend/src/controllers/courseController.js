@@ -2,6 +2,7 @@ const {
   sequelize,
   Course,
   Module,
+  Block,
   UserModuleProgress,
 } = require('../models');
 const { ensureDefaultCourseSeed } = require('../seed/defaultCourseSeed');
@@ -212,7 +213,7 @@ async function createCourse(req, res, next) {
 
 /**
  * GET /api/courses/:courseId
- * Returns full course detail with ordered modules and user progress per module.
+ * Returns full course detail with ordered modules, published blocks count, and user progress.
  */
 async function getCourseById(req, res, next) {
   try {
@@ -221,12 +222,24 @@ async function getCourseById(req, res, next) {
       return res.status(400).json({ error: 'Invalid courseId UUID format' });
     }
 
+    const isEditor = hasEditorAccess(req.user);
+
     const course = await Course.findByPk(courseId, {
       include: [
         {
           model: Module,
           as: 'modules',
+          where: isEditor ? undefined : { isPublished: true },
           required: false,
+          include: [
+            {
+              model: Block,
+              as: 'blocks',
+              attributes: ['id', 'isPublished'],
+              where: { isPublished: true },
+              required: false,
+            },
+          ],
         },
       ],
       order: [[{ model: Module, as: 'modules' }, 'orderIndex', 'ASC']],
@@ -261,6 +274,7 @@ async function getCourseById(req, res, next) {
           passingScore: Number(m.passingScore) || 100,
           isCompleted: progress?.isCompleted === true,
           bestScore: progress?.bestScore ?? 0,
+          blocksCount: Array.isArray(m.blocks) ? m.blocks.length : 0,
         };
       }),
     });
@@ -372,10 +386,174 @@ async function deleteCourse(req, res, next) {
   }
 }
 
+/**
+ * POST /api/courses/:courseId/modules
+ * Creates a new draft module or exam at the next sequential orderIndex.
+ */
+async function createCourseModule(req, res, next) {
+  const transaction = await sequelize.transaction();
+
+  try {
+    const { courseId } = req.params;
+    if (!isValidUuid(courseId)) {
+      await transaction.rollback();
+      return res.status(400).json({ error: 'Invalid courseId UUID format' });
+    }
+
+    const rawTitle = req.body?.title;
+    if (typeof rawTitle !== 'string' || rawTitle.trim().length === 0) {
+      await transaction.rollback();
+      return res.status(400).json({ error: 'El título es obligatorio' });
+    }
+
+    const isExam = req.body?.isExam === true;
+    const rawPassingScore = req.body?.passingScore;
+    const passingScore =
+      rawPassingScore === undefined ? 100 : Number(rawPassingScore);
+
+    if (
+      !Number.isInteger(passingScore) ||
+      passingScore < 0 ||
+      passingScore > 100
+    ) {
+      await transaction.rollback();
+      return res.status(400).json({
+        error: 'passingScore debe ser un entero entre 0 y 100',
+      });
+    }
+
+    const course = await Course.findByPk(courseId, { transaction });
+    if (!course) {
+      await transaction.rollback();
+      return res.status(404).json({ error: 'Curso no encontrado' });
+    }
+
+    const maxOrderIndex = await Module.max('orderIndex', {
+      where: { courseId },
+      transaction,
+    });
+    const nextOrderIndex =
+      typeof maxOrderIndex === 'number' && !Number.isNaN(maxOrderIndex)
+        ? maxOrderIndex + 1
+        : 0;
+
+    const createdModule = await Module.create(
+      {
+        courseId,
+        title: rawTitle.trim(),
+        orderIndex: nextOrderIndex,
+        isPublished: false,
+        isExam,
+        passingScore,
+      },
+      { transaction }
+    );
+
+    await transaction.commit();
+
+    return res.status(201).json({
+      id: createdModule.id,
+      courseId: createdModule.courseId,
+      title: createdModule.title,
+      orderIndex: createdModule.orderIndex,
+      isPublished: createdModule.isPublished,
+      isExam: createdModule.isExam,
+      passingScore: createdModule.passingScore,
+      isCompleted: false,
+      bestScore: 0,
+      blocksCount: 0,
+    });
+  } catch (err) {
+    await transaction.rollback();
+    return next(err);
+  }
+}
+
+/**
+ * PATCH /api/courses/:courseId/modules/reorder
+ * Reorders modules of a course inside a transaction.
+ */
+async function reorderCourseModules(req, res, next) {
+  const transaction = await sequelize.transaction();
+
+  try {
+    const { courseId } = req.params;
+    const { orderedModuleIds } = req.body || {};
+
+    if (!isValidUuid(courseId)) {
+      await transaction.rollback();
+      return res.status(400).json({ error: 'Invalid courseId UUID format' });
+    }
+
+    if (!Array.isArray(orderedModuleIds) || orderedModuleIds.length === 0) {
+      await transaction.rollback();
+      return res.status(400).json({
+        error: 'orderedModuleIds debe ser un arreglo no vacío de UUIDs',
+      });
+    }
+
+    for (const id of orderedModuleIds) {
+      if (!isValidUuid(id)) {
+        await transaction.rollback();
+        return res.status(400).json({
+          error: 'Todos los elementos de orderedModuleIds deben ser UUID válidos',
+        });
+      }
+    }
+
+    const uniqueIds = new Set(orderedModuleIds);
+    if (uniqueIds.size !== orderedModuleIds.length) {
+      await transaction.rollback();
+      return res.status(400).json({
+        error: 'orderedModuleIds no debe contener IDs duplicados',
+      });
+    }
+
+    const course = await Course.findByPk(courseId, { transaction });
+    if (!course) {
+      await transaction.rollback();
+      return res.status(404).json({ error: 'Curso no encontrado' });
+    }
+
+    const modules = await Module.findAll({
+      where: { courseId },
+      transaction,
+    });
+    const moduleMap = new Map(modules.map((m) => [m.id, m]));
+
+    for (const id of orderedModuleIds) {
+      if (!moduleMap.has(id)) {
+        await transaction.rollback();
+        return res.status(400).json({
+          error: `El módulo ${id} no pertenece al curso`,
+        });
+      }
+    }
+
+    for (let i = 0; i < orderedModuleIds.length; i += 1) {
+      const mod = moduleMap.get(orderedModuleIds[i]);
+      if (mod.orderIndex !== i) {
+        mod.orderIndex = i;
+        await mod.save({ transaction });
+      }
+    }
+
+    await transaction.commit();
+
+    const sorted = orderedModuleIds.map((id) => moduleMap.get(id));
+    return res.status(200).json(sorted);
+  } catch (err) {
+    await transaction.rollback();
+    return next(err);
+  }
+}
+
 module.exports = {
   listCourses,
   createCourse,
   getCourseById,
   updateCourse,
   deleteCourse,
+  createCourseModule,
+  reorderCourseModules,
 };

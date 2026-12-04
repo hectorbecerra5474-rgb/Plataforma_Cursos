@@ -1,4 +1,4 @@
-const { sequelize, Module, Block } = require('../models');
+const { sequelize, Module, Block, UserModuleProgress } = require('../models');
 const { ensureDefaultCourseSeed } = require('../seed/defaultCourseSeed');
 const {
   isValidUuid,
@@ -224,10 +224,136 @@ async function getCourseCards(req, res, next) {
   }
 }
 
+/**
+ * DELETE /api/modules/:moduleId
+ * Deletes a module and renormalizes orderIndex of remaining modules in the course.
+ */
+async function deleteModule(req, res, next) {
+  const transaction = await sequelize.transaction();
+
+  try {
+    const { moduleId } = req.params;
+    if (!isValidUuid(moduleId)) {
+      await transaction.rollback();
+      return res.status(400).json({ error: 'Invalid moduleId UUID format' });
+    }
+
+    const moduleRecord = await Module.findByPk(moduleId, { transaction });
+    if (!moduleRecord) {
+      await transaction.rollback();
+      return res.status(404).json({ error: 'Module not found' });
+    }
+
+    const { courseId } = moduleRecord;
+    await moduleRecord.destroy({ transaction });
+
+    const remaining = await Module.findAll({
+      where: { courseId },
+      order: [
+        ['orderIndex', 'ASC'],
+        ['createdAt', 'ASC'],
+      ],
+      transaction,
+    });
+
+    for (let i = 0; i < remaining.length; i += 1) {
+      if (remaining[i].orderIndex !== i) {
+        remaining[i].orderIndex = i;
+        await remaining[i].save({ transaction });
+      }
+    }
+
+    await transaction.commit();
+    return res.status(200).json({
+      message: 'Module deleted',
+      deletedId: moduleId,
+    });
+  } catch (err) {
+    await transaction.rollback();
+    return next(err);
+  }
+}
+
+/**
+ * POST /api/modules/:moduleId/complete
+ * Marks a regular module completed or evaluates an exam score and updates UserModuleProgress.
+ */
+async function completeModule(req, res, next) {
+  try {
+    const { moduleId } = req.params;
+    if (!isValidUuid(moduleId)) {
+      return res.status(400).json({ error: 'Invalid moduleId UUID format' });
+    }
+
+    const rawScore = req.body?.score;
+    const score = rawScore === undefined ? 100 : Number(rawScore);
+
+    if (!Number.isInteger(score) || score < 0 || score > 100) {
+      return res.status(400).json({
+        error: 'score debe ser un entero entre 0 y 100',
+      });
+    }
+
+    const moduleRecord = await Module.findByPk(moduleId);
+    if (!moduleRecord) {
+      return res.status(404).json({ error: 'Module not found' });
+    }
+
+    const passed = moduleRecord.isExam
+      ? score >= moduleRecord.passingScore
+      : true;
+
+    let isCompleted = passed;
+    let bestScore = score;
+
+    if (isValidUuid(req.user?.id)) {
+      const existing = await UserModuleProgress.findOne({
+        where: {
+          userId: req.user.id,
+          moduleId,
+        },
+      });
+
+      if (existing) {
+        bestScore = Math.max(Number(existing.bestScore) || 0, score);
+        isCompleted = existing.isCompleted === true || passed;
+        existing.bestScore = bestScore;
+        if (passed && !existing.isCompleted) {
+          existing.isCompleted = true;
+          existing.completedAt = existing.completedAt ?? new Date();
+        }
+        await existing.save();
+      } else {
+        await UserModuleProgress.create({
+          userId: req.user.id,
+          moduleId,
+          isCompleted: passed,
+          bestScore: score,
+          completedAt: passed ? new Date() : null,
+        });
+      }
+    }
+
+    return res.status(200).json({
+      passed,
+      score,
+      passingScore: moduleRecord.passingScore,
+      progress: {
+        isCompleted,
+        bestScore,
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 module.exports = {
   getDefaultModule,
   getModuleById,
   createModuleBlock,
   publishModule,
   getCourseCards,
+  deleteModule,
+  completeModule,
 };

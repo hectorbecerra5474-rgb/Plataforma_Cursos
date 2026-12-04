@@ -295,4 +295,43 @@ void main() {
     expect(detail.modules.last.isCompleted, true);
     expect(detail.modules.last.bestScore, 90);
   });
+
+  testWidgets('MultipleChoiceBlockWidget hides verify button in examMode until submitted',
+      (WidgetTester tester) async {
+    bool? evaluated;
+    const mcBlock = ContentBlock(
+      id: 'mc-exam',
+      moduleId: 'm1',
+      type: BlockType.multipleChoice,
+      orderIndex: 0,
+      content: {
+        'question': 'Pregunta de examen',
+        'options': [
+          {'id': 'opt-1', 'text': 'Correcta', 'isCorrect': true},
+          {'id': 'opt-2', 'text': 'Incorrecta', 'isCorrect': false},
+        ],
+        'explanation': 'Explicación oculta antes de enviar',
+      },
+      isPublished: true,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BlockRendererWidget(
+            block: mcBlock,
+            examMode: true,
+            examSubmitted: false,
+            onAnswerEvaluated: (val) => evaluated = val,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Verificar respuesta'), findsNothing);
+    await tester.tap(find.text('Correcta'));
+    await tester.pump();
+    expect(evaluated, isTrue);
+    expect(find.text('Explicación oculta antes de enviar'), findsNothing);
+  });
 }

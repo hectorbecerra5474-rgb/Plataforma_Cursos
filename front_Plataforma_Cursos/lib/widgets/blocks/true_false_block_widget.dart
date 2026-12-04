@@ -3,8 +3,17 @@ import '../../models/true_false_block_content.dart';
 
 class TrueFalseBlockWidget extends StatefulWidget {
   final TrueFalseBlockContent content;
+  final bool examMode;
+  final bool examSubmitted;
+  final ValueChanged<bool?>? onAnswerEvaluated;
 
-  const TrueFalseBlockWidget({super.key, required this.content});
+  const TrueFalseBlockWidget({
+    super.key,
+    required this.content,
+    this.examMode = false,
+    this.examSubmitted = false,
+    this.onAnswerEvaluated,
+  });
 
   @override
   State<TrueFalseBlockWidget> createState() => _TrueFalseBlockWidgetState();
@@ -23,19 +32,29 @@ class _TrueFalseBlockWidgetState extends State<TrueFalseBlockWidget> {
   }
 
   void _select(bool value) {
+    if (widget.examMode) {
+      if (widget.examSubmitted) return;
+      setState(() => _selectedAnswer = value);
+      widget.onAnswerEvaluated?.call(value == widget.content.correctAnswer);
+      return;
+    }
+
     if (_selectedAnswer != null) return;
     setState(() => _selectedAnswer = value);
+    widget.onAnswerEvaluated?.call(value == widget.content.correctAnswer);
   }
 
   void _retry() {
     setState(() => _selectedAnswer = null);
+    widget.onAnswerEvaluated?.call(null);
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final answered = _selectedAnswer != null;
+    final showResults =
+        widget.examMode ? widget.examSubmitted : _selectedAnswer != null;
 
     return Container(
       width: double.infinity,
@@ -66,6 +85,8 @@ class _TrueFalseBlockWidgetState extends State<TrueFalseBlockWidget> {
                   value: true,
                   selectedAnswer: _selectedAnswer,
                   correctAnswer: widget.content.correctAnswer,
+                  showResults: showResults,
+                  locked: showResults,
                   onTap: () => _select(true),
                 ),
               ),
@@ -77,12 +98,14 @@ class _TrueFalseBlockWidgetState extends State<TrueFalseBlockWidget> {
                   value: false,
                   selectedAnswer: _selectedAnswer,
                   correctAnswer: widget.content.correctAnswer,
+                  showResults: showResults,
+                  locked: showResults,
                   onTap: () => _select(false),
                 ),
               ),
             ],
           ),
-          if (answered && widget.content.explanation.trim().isNotEmpty) ...[
+          if (showResults && widget.content.explanation.trim().isNotEmpty) ...[
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(12),
@@ -111,7 +134,7 @@ class _TrueFalseBlockWidgetState extends State<TrueFalseBlockWidget> {
               ),
             ),
           ],
-          if (answered) ...[
+          if (!widget.examMode && _selectedAnswer != null) ...[
             const SizedBox(height: 12),
             Align(
               alignment: Alignment.centerRight,
@@ -134,6 +157,8 @@ class _OptionButton extends StatelessWidget {
   final bool value;
   final bool? selectedAnswer;
   final bool correctAnswer;
+  final bool showResults;
+  final bool locked;
   final VoidCallback onTap;
 
   const _OptionButton({
@@ -142,6 +167,8 @@ class _OptionButton extends StatelessWidget {
     required this.value,
     required this.selectedAnswer,
     required this.correctAnswer,
+    required this.showResults,
+    required this.locked,
     required this.onTap,
   });
 
@@ -149,7 +176,6 @@ class _OptionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final answered = selectedAnswer != null;
     final isSelected = selectedAnswer == value;
     final isCorrectOption = correctAnswer == value;
 
@@ -157,7 +183,7 @@ class _OptionButton extends StatelessWidget {
     Color? fillColor;
     Color textColor = colorScheme.onSurface;
 
-    if (answered) {
+    if (showResults) {
       if (isCorrectOption) {
         borderColor = Colors.green.shade600;
         fillColor = Colors.green.withValues(alpha: 0.12);
@@ -167,11 +193,15 @@ class _OptionButton extends StatelessWidget {
         fillColor = colorScheme.errorContainer.withValues(alpha: 0.35);
         textColor = colorScheme.error;
       }
+    } else if (isSelected) {
+      borderColor = colorScheme.primary;
+      fillColor = colorScheme.primaryContainer.withValues(alpha: 0.3);
+      textColor = colorScheme.primary;
     }
 
     return InkWell(
       borderRadius: BorderRadius.circular(12),
-      onTap: answered ? null : onTap,
+      onTap: locked ? null : onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
         decoration: BoxDecoration(
@@ -179,7 +209,7 @@ class _OptionButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: borderColor,
-            width: answered && (isCorrectOption || isSelected) ? 1.8 : 1,
+            width: isSelected || (showResults && isCorrectOption) ? 1.8 : 1,
           ),
         ),
         child: Row(

@@ -1,3 +1,4 @@
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:material_ui/material_ui.dart';
 import '../models/course_detail.dart';
 import '../models/video_block_content.dart';
@@ -6,7 +7,7 @@ import '../services/course_service.dart';
 import '../services/module_service.dart';
 import '../widgets/blocks/text_block_widget.dart';
 import '../widgets/blocks/video_block_widget.dart';
-import 'module_view_screen.dart';
+import 'course_syllabus_screen.dart';
 
 class CourseCoverScreen extends StatefulWidget {
   final String courseId;
@@ -128,25 +129,25 @@ class _CourseCoverScreenState extends State<CourseCoverScreen> {
     }
   }
 
-  void _goToSyllabus() {
+  Future<void> _goToSyllabus() async {
     final course = _course;
     if (course == null) return;
 
-    if (course.modules.isEmpty) {
-      _showSnackBar('Temario disponible próximamente (Paso 4B).');
-      return;
-    }
-
-    Navigator.of(context).push(
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ModuleViewScreen(
+        builder: (_) => CourseSyllabusScreen(
+          courseId: course.id,
           user: widget.user,
+          courseService: widget.courseService,
           moduleService: widget.moduleService,
-          moduleId: course.modules.first.id,
           onLogout: widget.onLogout,
         ),
       ),
     );
+
+    if (mounted) {
+      await _loadCourse();
+    }
   }
 
   @override
@@ -498,17 +499,124 @@ class _CourseCoverEditorSheetState extends State<_CourseCoverEditorSheet> {
     }
   }
 
+  Widget _buildPreviewContent(BuildContext context, CourseDetail preview) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final hasBanner =
+        preview.bannerUrl != null && preview.bannerUrl!.trim().isNotEmpty;
+    final promoVideoId = preview.promoVideoUrl != null
+        ? VideoBlockContent.extractYoutubeId(preview.promoVideoUrl!)
+        : null;
+    final priceLabel = preview.price <= 0
+        ? 'Gratis'
+        : '\$${preview.price.toStringAsFixed(2)} USD';
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: AspectRatio(
+            aspectRatio: 16 / 9,
+            child: hasBanner
+                ? Image.network(
+                    preview.bannerUrl!,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) =>
+                        _CoverBannerFallback(colorScheme: colorScheme),
+                  )
+                : _CoverBannerFallback(colorScheme: colorScheme),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Chip(label: Text(priceLabel)),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          preview.title,
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        if (promoVideoId != null) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: colorScheme.outlineVariant),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.play_circle_fill_rounded,
+                  size: 36,
+                  color: colorScheme.primary,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Video promocional de YouTube',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        'ID detectado: $promoVideoId',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 14),
+        Text(
+          'Acerca de este curso',
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (preview.description != null && preview.description!.trim().isNotEmpty)
+          MarkdownBody(
+            data: preview.description!,
+            shrinkWrap: true,
+          )
+        else
+          Text(
+            'Sin descripción de portada aún.',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final sheetHeight = MediaQuery.of(context).size.height * 0.85;
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, bottomInset + 20),
-      child: SingleChildScrollView(
+    return SizedBox(
+      height: sheetHeight,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, 0, 16, bottomInset + 16),
         child: Form(
           key: _formKey,
           child: Column(
-            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
@@ -537,100 +645,117 @@ class _CourseCoverEditorSheetState extends State<_CourseCoverEditorSheet> {
                     : (s) => setState(() => _tab = s.first),
               ),
               const SizedBox(height: 16),
-              if (_tab == _CoverEditorTab.edit) ...[
-                TextFormField(
-                  controller: _titleController,
-                  enabled: !_isSaving,
-                  decoration: const InputDecoration(
-                    labelText: 'Título *',
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (v) => (v == null || v.trim().isEmpty)
-                      ? 'El título es obligatorio'
-                      : null,
+              Expanded(
+                child: SingleChildScrollView(
+                  child: _tab == _CoverEditorTab.edit
+                      ? Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            TextFormField(
+                              controller: _titleController,
+                              enabled: !_isSaving,
+                              decoration: const InputDecoration(
+                                labelText: 'Título *',
+                                border: OutlineInputBorder(),
+                              ),
+                              validator: (v) =>
+                                  (v == null || v.trim().isEmpty)
+                                      ? 'El título es obligatorio'
+                                      : null,
+                            ),
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              controller: _bannerController,
+                              enabled: !_isSaving,
+                              keyboardType: TextInputType.url,
+                              decoration: const InputDecoration(
+                                labelText: 'URL de imagen banner (opcional)',
+                                hintText: 'https://ejemplo.com/banner.jpg',
+                                border: OutlineInputBorder(),
+                              ),
+                              onChanged: (_) => setState(() {}),
+                            ),
+                            if (_bannerController.text.trim().isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: SizedBox(
+                                  height: 90,
+                                  child: Image.network(
+                                    _bannerController.text.trim(),
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) => const Center(
+                                      child: Text(
+                                        'No se pudo previsualizar el banner',
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              controller: _videoController,
+                              enabled: !_isSaving,
+                              keyboardType: TextInputType.url,
+                              decoration: const InputDecoration(
+                                labelText:
+                                    'URL de video promocional YouTube (opcional)',
+                                hintText: 'https://www.youtube.com/watch?v=...',
+                                border: OutlineInputBorder(),
+                              ),
+                              validator: (v) {
+                                final trimmed = v?.trim() ?? '';
+                                if (trimmed.isEmpty) return null;
+                                if (VideoBlockContent.extractYoutubeId(
+                                        trimmed) ==
+                                    null) {
+                                  return 'URL de YouTube inválida';
+                                }
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              controller: _priceController,
+                              enabled: !_isSaving,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                decimal: true,
+                              ),
+                              decoration: const InputDecoration(
+                                labelText: 'Precio (USD, 0 = Gratis)',
+                                border: OutlineInputBorder(),
+                              ),
+                              validator: (v) {
+                                if (v == null || v.trim().isEmpty) return null;
+                                final parsed = double.tryParse(v.trim());
+                                if (parsed == null || parsed < 0) {
+                                  return 'Ingresa un número válido mayor o igual a 0';
+                                }
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              controller: _descriptionController,
+                              enabled: !_isSaving,
+                              maxLines: null,
+                              minLines: 5,
+                              keyboardType: TextInputType.multiline,
+                              decoration: const InputDecoration(
+                                labelText: 'Descripción de portada (Markdown)',
+                                alignLabelWithHint: true,
+                                border: OutlineInputBorder(),
+                              ),
+                            ),
+                          ],
+                        )
+                      : _buildPreviewContent(context, _buildPreviewCourse()),
                 ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _bannerController,
-                  enabled: !_isSaving,
-                  keyboardType: TextInputType.url,
-                  decoration: const InputDecoration(
-                    labelText: 'URL de imagen banner (opcional)',
-                    hintText: 'https://ejemplo.com/banner.jpg',
-                    border: OutlineInputBorder(),
-                  ),
-                  onChanged: (_) => setState(() {}),
-                ),
-                if (_bannerController.text.trim().isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: SizedBox(
-                      height: 90,
-                      child: Image.network(
-                        _bannerController.text.trim(),
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => const Center(
-                          child: Text('No se pudo previsualizar el banner'),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _videoController,
-                  enabled: !_isSaving,
-                  keyboardType: TextInputType.url,
-                  decoration: const InputDecoration(
-                    labelText: 'URL de video promocional YouTube (opcional)',
-                    hintText: 'https://www.youtube.com/watch?v=...',
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (v) {
-                    final trimmed = v?.trim() ?? '';
-                    if (trimmed.isEmpty) return null;
-                    if (VideoBlockContent.extractYoutubeId(trimmed) == null) {
-                      return 'URL de YouTube inválida';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _priceController,
-                  enabled: !_isSaving,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(
-                    labelText: 'Precio (USD, 0 = Gratis)',
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (v) {
-                    if (v == null || v.trim().isEmpty) return null;
-                    final parsed = double.tryParse(v.trim());
-                    if (parsed == null || parsed < 0) {
-                      return 'Ingresa un número válido mayor o igual a 0';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _descriptionController,
-                  enabled: !_isSaving,
-                  maxLines: null,
-                  minLines: 5,
-                  keyboardType: TextInputType.multiline,
-                  decoration: const InputDecoration(
-                    labelText: 'Descripción de portada (Markdown)',
-                    alignLabelWithHint: true,
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-              ] else
-                _CourseCoverBody(course: _buildPreviewCourse()),
-              const SizedBox(height: 16),
+              ),
+              const SizedBox(height: 12),
               FilledButton(
                 onPressed: _isSaving ? null : _save,
                 style: FilledButton.styleFrom(

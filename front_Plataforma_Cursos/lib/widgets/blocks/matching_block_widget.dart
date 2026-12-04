@@ -7,8 +7,17 @@ import '../../models/matching_block_content.dart';
 
 class MatchingBlockWidget extends StatefulWidget {
   final MatchingBlockContent content;
+  final bool examMode;
+  final bool examSubmitted;
+  final ValueChanged<bool?>? onAnswerEvaluated;
 
-  const MatchingBlockWidget({super.key, required this.content});
+  const MatchingBlockWidget({
+    super.key,
+    required this.content,
+    this.examMode = false,
+    this.examSubmitted = false,
+    this.onAnswerEvaluated,
+  });
 
   @override
   State<MatchingBlockWidget> createState() => _MatchingBlockWidgetState();
@@ -18,6 +27,7 @@ class _MatchingBlockWidgetState extends State<MatchingBlockWidget> {
   late List<MatchingPair> _leftItems;
   late List<MatchingPair> _rightItems;
   final Set<String> _matchedIds = {};
+  final Map<String, String> _examPairs = {};
   String? _selectedLeftId;
   String? _errorLeftId;
   String? _errorRightId;
@@ -60,14 +70,39 @@ class _MatchingBlockWidgetState extends State<MatchingBlockWidget> {
     _errorTimer?.cancel();
     setState(() {
       _matchedIds.clear();
+      _examPairs.clear();
       _selectedLeftId = null;
       _errorLeftId = null;
       _errorRightId = null;
       _setupShuffledLists();
     });
+    widget.onAnswerEvaluated?.call(null);
+  }
+
+  void _notifyExamProgress() {
+    if (!widget.examMode) return;
+    if (_examPairs.length < widget.content.pairs.length) {
+      widget.onAnswerEvaluated?.call(null);
+    } else {
+      final allCorrect = _examPairs.entries.every((e) => e.key == e.value);
+      widget.onAnswerEvaluated?.call(allCorrect);
+    }
   }
 
   void _onLeftTap(MatchingPair pair) {
+    if (widget.examMode) {
+      if (widget.examSubmitted) return;
+      setState(() {
+        if (_examPairs.containsKey(pair.id) && _selectedLeftId == null) {
+          _examPairs.remove(pair.id);
+        } else {
+          _selectedLeftId = _selectedLeftId == pair.id ? null : pair.id;
+        }
+      });
+      _notifyExamProgress();
+      return;
+    }
+
     if (_matchedIds.contains(pair.id)) return;
     setState(() {
       _errorLeftId = null;
@@ -77,6 +112,27 @@ class _MatchingBlockWidgetState extends State<MatchingBlockWidget> {
   }
 
   void _onRightTap(MatchingPair rightPair) {
+    if (widget.examMode) {
+      if (widget.examSubmitted) return;
+      if (_selectedLeftId == null) {
+        // Allow tapping a paired right item to unpair it
+        setState(() {
+          _examPairs.removeWhere((_, rId) => rId == rightPair.id);
+        });
+        _notifyExamProgress();
+        return;
+      }
+
+      final leftId = _selectedLeftId!;
+      setState(() {
+        _examPairs.removeWhere((_, rId) => rId == rightPair.id);
+        _examPairs[leftId] = rightPair.id;
+        _selectedLeftId = null;
+      });
+      _notifyExamProgress();
+      return;
+    }
+
     if (_matchedIds.contains(rightPair.id) || _selectedLeftId == null) return;
 
     final leftId = _selectedLeftId!;
@@ -87,6 +143,9 @@ class _MatchingBlockWidgetState extends State<MatchingBlockWidget> {
         _errorLeftId = null;
         _errorRightId = null;
       });
+      if (_matchedIds.length == widget.content.pairs.length) {
+        widget.onAnswerEvaluated?.call(true);
+      }
     } else {
       _errorTimer?.cancel();
       setState(() {
@@ -104,11 +163,22 @@ class _MatchingBlockWidgetState extends State<MatchingBlockWidget> {
     }
   }
 
+  int _pairBadgeNumber(String pairId, {required bool isLeft}) {
+    if (isLeft) {
+      final index = _examPairs.keys.toList().indexOf(pairId);
+      return index >= 0 ? index + 1 : 0;
+    }
+    final entry = _examPairs.entries.where((e) => e.value == pairId).firstOrNull;
+    if (entry == null) return 0;
+    return _examPairs.keys.toList().indexOf(entry.key) + 1;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final allMatched =
+        !widget.examMode &&
         widget.content.pairs.isNotEmpty &&
         _matchedIds.length == widget.content.pairs.length;
 
@@ -131,6 +201,15 @@ class _MatchingBlockWidgetState extends State<MatchingBlockWidget> {
               color: colorScheme.onSurface,
             ),
           ),
+          if (widget.examMode && !widget.examSubmitted) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Conecta cada elemento (${_examPairs.length}/${widget.content.pairs.length})',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -138,9 +217,18 @@ class _MatchingBlockWidgetState extends State<MatchingBlockWidget> {
               Expanded(
                 child: Column(
                   children: _leftItems.map((pair) {
-                    final isMatched = _matchedIds.contains(pair.id);
+                    final badge = widget.examMode
+                        ? _pairBadgeNumber(pair.id, isLeft: true)
+                        : 0;
+                    final isMatched = widget.examMode
+                        ? (widget.examSubmitted &&
+                              _examPairs[pair.id] == pair.id)
+                        : _matchedIds.contains(pair.id);
+                    final isError = widget.examMode
+                        ? (widget.examSubmitted &&
+                              _examPairs[pair.id] != pair.id)
+                        : _errorLeftId == pair.id;
                     final isSelected = _selectedLeftId == pair.id;
-                    final isError = _errorLeftId == pair.id;
 
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 10),
@@ -148,6 +236,13 @@ class _MatchingBlockWidgetState extends State<MatchingBlockWidget> {
                         isMatched: isMatched,
                         isSelected: isSelected,
                         isError: isError,
+                        isExamPaired: widget.examMode &&
+                            !widget.examSubmitted &&
+                            badge > 0,
+                        examBadge: badge > 0 ? badge : null,
+                        locked: widget.examMode
+                            ? widget.examSubmitted
+                            : isMatched,
                         onTap: () => _onLeftTap(pair),
                         child: _LeftResourceView(resource: pair.left),
                       ),
@@ -159,8 +254,19 @@ class _MatchingBlockWidgetState extends State<MatchingBlockWidget> {
               Expanded(
                 child: Column(
                   children: _rightItems.map((pair) {
-                    final isMatched = _matchedIds.contains(pair.id);
-                    final isError = _errorRightId == pair.id;
+                    final badge = widget.examMode
+                        ? _pairBadgeNumber(pair.id, isLeft: false)
+                        : 0;
+                    final pairedLeftId = _examPairs.entries
+                        .where((e) => e.value == pair.id)
+                        .map((e) => e.key)
+                        .firstOrNull;
+                    final isMatched = widget.examMode
+                        ? (widget.examSubmitted && pairedLeftId == pair.id)
+                        : _matchedIds.contains(pair.id);
+                    final isError = widget.examMode
+                        ? (widget.examSubmitted && pairedLeftId != pair.id)
+                        : _errorRightId == pair.id;
 
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 10),
@@ -168,6 +274,13 @@ class _MatchingBlockWidgetState extends State<MatchingBlockWidget> {
                         isMatched: isMatched,
                         isSelected: false,
                         isError: isError,
+                        isExamPaired: widget.examMode &&
+                            !widget.examSubmitted &&
+                            badge > 0,
+                        examBadge: badge > 0 ? badge : null,
+                        locked: widget.examMode
+                            ? widget.examSubmitted
+                            : isMatched,
                         onTap: () => _onRightTap(pair),
                         child: Text(
                           pair.right,
@@ -194,7 +307,10 @@ class _MatchingBlockWidgetState extends State<MatchingBlockWidget> {
               ),
               child: Row(
                 children: [
-                  Icon(Icons.celebration_outlined, color: Colors.green.shade800),
+                  Icon(
+                    Icons.celebration_outlined,
+                    color: Colors.green.shade800,
+                  ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
@@ -224,6 +340,9 @@ class _MatchingTile extends StatelessWidget {
   final bool isMatched;
   final bool isSelected;
   final bool isError;
+  final bool isExamPaired;
+  final int? examBadge;
+  final bool locked;
   final VoidCallback onTap;
   final Widget child;
 
@@ -231,6 +350,9 @@ class _MatchingTile extends StatelessWidget {
     required this.isMatched,
     required this.isSelected,
     required this.isError,
+    this.isExamPaired = false,
+    this.examBadge,
+    required this.locked,
     required this.onTap,
     required this.child,
   });
@@ -251,11 +373,14 @@ class _MatchingTile extends StatelessWidget {
     } else if (isSelected) {
       borderColor = colorScheme.primary;
       fillColor = colorScheme.primaryContainer.withValues(alpha: 0.35);
+    } else if (isExamPaired) {
+      borderColor = colorScheme.secondary;
+      fillColor = colorScheme.secondaryContainer.withValues(alpha: 0.35);
     }
 
     return InkWell(
       borderRadius: BorderRadius.circular(12),
-      onTap: isMatched ? null : onTap,
+      onTap: locked ? null : onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         width: double.infinity,
@@ -266,10 +391,34 @@ class _MatchingTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: borderColor,
-            width: (isMatched || isSelected || isError) ? 1.8 : 1,
+            width: (isMatched || isSelected || isError || isExamPaired)
+                ? 1.8
+                : 1,
           ),
         ),
-        child: Center(child: child),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            child,
+            if (examBadge != null)
+              Positioned(
+                top: 0,
+                right: 0,
+                child: CircleAvatar(
+                  radius: 10,
+                  backgroundColor: colorScheme.primary,
+                  child: Text(
+                    '$examBadge',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: colorScheme.onPrimary,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

@@ -11,8 +11,17 @@ import 'video_block_widget.dart';
 
 class BlockRendererWidget extends StatelessWidget {
   final ContentBlock block;
+  final bool examMode;
+  final bool examSubmitted;
+  final ValueChanged<bool?>? onAnswerEvaluated;
 
-  const BlockRendererWidget({super.key, required this.block});
+  const BlockRendererWidget({
+    super.key,
+    required this.block,
+    this.examMode = false,
+    this.examSubmitted = false,
+    this.onAnswerEvaluated,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -28,15 +37,30 @@ class BlockRendererWidget extends StatelessWidget {
       case BlockType.multipleChoice:
         final mc = block.multipleChoiceContent;
         if (mc == null) return UnsupportedBlockWidget(block: block);
-        return MultipleChoiceBlockWidget(content: mc);
+        return MultipleChoiceBlockWidget(
+          content: mc,
+          examMode: examMode,
+          examSubmitted: examSubmitted,
+          onAnswerEvaluated: onAnswerEvaluated,
+        );
       case BlockType.trueFalse:
         final tf = block.trueFalseContent;
         if (tf == null) return UnsupportedBlockWidget(block: block);
-        return TrueFalseBlockWidget(content: tf);
+        return TrueFalseBlockWidget(
+          content: tf,
+          examMode: examMode,
+          examSubmitted: examSubmitted,
+          onAnswerEvaluated: onAnswerEvaluated,
+        );
       case BlockType.matching:
         final matching = block.matchingContent;
         if (matching == null) return UnsupportedBlockWidget(block: block);
-        return MatchingBlockWidget(content: matching);
+        return MatchingBlockWidget(
+          content: matching,
+          examMode: examMode,
+          examSubmitted: examSubmitted,
+          onAnswerEvaluated: onAnswerEvaluated,
+        );
       case BlockType.video:
         final video = block.videoContent;
         if (video == null) return UnsupportedBlockWidget(block: block);

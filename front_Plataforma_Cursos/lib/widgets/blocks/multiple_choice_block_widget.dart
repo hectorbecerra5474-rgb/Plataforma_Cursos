@@ -3,8 +3,17 @@ import '../../models/multiple_choice_block_content.dart';
 
 class MultipleChoiceBlockWidget extends StatefulWidget {
   final MultipleChoiceBlockContent content;
+  final bool examMode;
+  final bool examSubmitted;
+  final ValueChanged<bool?>? onAnswerEvaluated;
 
-  const MultipleChoiceBlockWidget({super.key, required this.content});
+  const MultipleChoiceBlockWidget({
+    super.key,
+    required this.content,
+    this.examMode = false,
+    this.examSubmitted = false,
+    this.onAnswerEvaluated,
+  });
 
   @override
   State<MultipleChoiceBlockWidget> createState() =>
@@ -25,8 +34,20 @@ class _MultipleChoiceBlockWidgetState extends State<MultipleChoiceBlockWidget> {
     }
   }
 
+  bool get _isSelectionCorrect {
+    if (_selectedIds.isEmpty) return false;
+    final correctIds = widget.content.options
+        .where((o) => o.isCorrect)
+        .map((o) => o.id)
+        .toSet();
+    return _selectedIds.length == correctIds.length &&
+        _selectedIds.containsAll(correctIds);
+  }
+
   void _toggleOption(String optionId) {
-    if (_isVerified) return;
+    final locked = widget.examMode ? widget.examSubmitted : _isVerified;
+    if (locked) return;
+
     setState(() {
       if (widget.content.isMultiSelect) {
         if (!_selectedIds.add(optionId)) {
@@ -38,11 +59,18 @@ class _MultipleChoiceBlockWidgetState extends State<MultipleChoiceBlockWidget> {
           ..add(optionId);
       }
     });
+
+    if (widget.examMode) {
+      widget.onAnswerEvaluated?.call(
+        _selectedIds.isEmpty ? null : _isSelectionCorrect,
+      );
+    }
   }
 
   void _verify() {
     if (_selectedIds.isEmpty) return;
     setState(() => _isVerified = true);
+    widget.onAnswerEvaluated?.call(_isSelectionCorrect);
   }
 
   void _retry() {
@@ -50,6 +78,7 @@ class _MultipleChoiceBlockWidgetState extends State<MultipleChoiceBlockWidget> {
       _selectedIds.clear();
       _isVerified = false;
     });
+    widget.onAnswerEvaluated?.call(null);
   }
 
   @override
@@ -57,6 +86,7 @@ class _MultipleChoiceBlockWidgetState extends State<MultipleChoiceBlockWidget> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isMulti = widget.content.isMultiSelect;
+    final showResults = widget.examMode ? widget.examSubmitted : _isVerified;
 
     return Container(
       width: double.infinity,
@@ -95,7 +125,7 @@ class _MultipleChoiceBlockWidgetState extends State<MultipleChoiceBlockWidget> {
                 : null;
             Widget? trailingIcon;
 
-            if (_isVerified) {
+            if (showResults) {
               if (option.isCorrect) {
                 borderColor = Colors.green.shade600;
                 fillColor = Colors.green.withValues(alpha: 0.12);
@@ -114,7 +144,7 @@ class _MultipleChoiceBlockWidgetState extends State<MultipleChoiceBlockWidget> {
               padding: const EdgeInsets.only(bottom: 8),
               child: InkWell(
                 borderRadius: BorderRadius.circular(12),
-                onTap: _isVerified ? null : () => _toggleOption(option.id),
+                onTap: showResults ? null : () => _toggleOption(option.id),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
@@ -125,7 +155,7 @@ class _MultipleChoiceBlockWidgetState extends State<MultipleChoiceBlockWidget> {
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                       color: borderColor,
-                      width: isSelected || (_isVerified && option.isCorrect)
+                      width: isSelected || (showResults && option.isCorrect)
                           ? 1.6
                           : 1,
                     ),
@@ -156,7 +186,7 @@ class _MultipleChoiceBlockWidgetState extends State<MultipleChoiceBlockWidget> {
               ),
             );
           }),
-          if (_isVerified && widget.content.explanation.trim().isNotEmpty) ...[
+          if (showResults && widget.content.explanation.trim().isNotEmpty) ...[
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.all(12),
@@ -185,20 +215,22 @@ class _MultipleChoiceBlockWidgetState extends State<MultipleChoiceBlockWidget> {
               ),
             ),
           ],
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerRight,
-            child: _isVerified
-                ? OutlinedButton.icon(
-                    onPressed: _retry,
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('Reintentar'),
-                  )
-                : FilledButton(
-                    onPressed: _selectedIds.isEmpty ? null : _verify,
-                    child: const Text('Verificar respuesta'),
-                  ),
-          ),
+          if (!widget.examMode) ...[
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: _isVerified
+                  ? OutlinedButton.icon(
+                      onPressed: _retry,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Reintentar'),
+                    )
+                  : FilledButton(
+                      onPressed: _selectedIds.isEmpty ? null : _verify,
+                      child: const Text('Verificar respuesta'),
+                    ),
+            ),
+          ],
         ],
       ),
     );

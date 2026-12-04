@@ -1,0 +1,760 @@
+import 'package:material_ui/material_ui.dart';
+import '../models/course_detail.dart';
+import '../models/course_module.dart';
+import '../services/auth_service.dart';
+import '../services/course_service.dart';
+import '../services/module_service.dart';
+import 'module_editor_screen.dart';
+import 'module_view_screen.dart';
+
+class CourseSyllabusScreen extends StatefulWidget {
+  final String courseId;
+  final AuthUser user;
+  final CourseService courseService;
+  final ModuleService moduleService;
+  final VoidCallback onLogout;
+
+  const CourseSyllabusScreen({
+    super.key,
+    required this.courseId,
+    required this.user,
+    required this.courseService,
+    required this.moduleService,
+    required this.onLogout,
+  });
+
+  @override
+  State<CourseSyllabusScreen> createState() => _CourseSyllabusScreenState();
+}
+
+class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
+  CourseDetail? _course;
+  bool _isLoading = true;
+  bool _isMutating = false;
+  late bool _editorBypassLocks;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _editorBypassLocks =
+        widget.user.role == 'instructor' || widget.user.role == 'admin';
+    _loadSyllabus();
+  }
+
+  Future<void> _loadSyllabus() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final course = await widget.courseService.getCourseDetail(widget.courseId);
+      if (!mounted) return;
+      setState(() {
+        _course = course;
+        _isLoading = false;
+      });
+    } on CourseServiceException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = e.message;
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = 'No se pudo cargar el temario del curso.';
+        _isLoading = false;
+      });
+    }
+  }
+
+  void _showSnackBar(String message, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: isError ? Theme.of(context).colorScheme.error : null,
+        ),
+      );
+  }
+
+  bool _isUnlocked(List<CourseModule> modules, int index) {
+    if (index == 0) return true;
+    return modules[index - 1].isCompleted;
+  }
+
+  Future<void> _openModule(CourseModule item, bool unlocked) async {
+    if (!unlocked && !_editorBypassLocks) {
+      _showSnackBar(
+        'Completa el módulo o examen anterior para desbloquear este contenido',
+      );
+      return;
+    }
+
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => ModuleViewScreen(
+          user: widget.user,
+          moduleService: widget.moduleService,
+          courseService: widget.courseService,
+          moduleId: item.id,
+          isExam: item.isExam,
+          passingScore: item.passingScore,
+          onLogout: widget.onLogout,
+        ),
+      ),
+    );
+
+    if (mounted) {
+      await _loadSyllabus();
+    }
+  }
+
+  Future<void> _openEditor(CourseModule item) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ModuleEditorScreen(
+          moduleId: item.id,
+          moduleService: widget.moduleService,
+        ),
+      ),
+    );
+    if (mounted) {
+      await _loadSyllabus();
+    }
+  }
+
+  Future<void> _moveModule(
+    List<CourseModule> modules,
+    int index,
+    int delta,
+  ) async {
+    final targetIndex = index + delta;
+    if (_isMutating || targetIndex < 0 || targetIndex >= modules.length) {
+      return;
+    }
+
+    final reordered = List<CourseModule>.from(modules);
+    final moved = reordered.removeAt(index);
+    reordered.insert(targetIndex, moved);
+
+    setState(() => _isMutating = true);
+    try {
+      await widget.courseService.reorderModules(
+        widget.courseId,
+        reordered.map((m) => m.id).toList(),
+      );
+      if (!mounted) return;
+      await _loadSyllabus();
+    } on CourseServiceException catch (e) {
+      _showSnackBar(e.message, isError: true);
+    } finally {
+      if (mounted) setState(() => _isMutating = false);
+    }
+  }
+
+  Future<void> _confirmDeleteModule(CourseModule item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(item.isExam ? 'Eliminar examen' : 'Eliminar módulo'),
+        content: Text(
+          '¿Seguro que deseas eliminar "${item.title}" y todo su contenido?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    setState(() => _isMutating = true);
+    try {
+      await widget.courseService.deleteModule(item.id);
+      if (!mounted) return;
+      await _loadSyllabus();
+      _showSnackBar(
+        item.isExam ? 'Examen eliminado.' : 'Módulo eliminado.',
+      );
+    } on CourseServiceException catch (e) {
+      _showSnackBar(e.message, isError: true);
+    } finally {
+      if (mounted) setState(() => _isMutating = false);
+    }
+  }
+
+  Future<void> _openAddMenu() async {
+    final isExam = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.menu_book_outlined),
+              title: const Text('Nuevo Módulo'),
+              subtitle: const Text('Lección con bloques de texto, tarjetas o práctica'),
+              onTap: () => Navigator.pop(context, false),
+            ),
+            ListTile(
+              leading: const Icon(Icons.quiz_outlined),
+              title: const Text('Nuevo Examen'),
+              subtitle: const Text('Evaluación estricta con nota mínima de aprobación'),
+              onTap: () => Navigator.pop(context, true),
+            ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+
+    if (isExam == null || !mounted) return;
+    await _showCreateModuleDialog(isExam: isExam);
+  }
+
+  Future<void> _showCreateModuleDialog({required bool isExam}) async {
+    final formKey = GlobalKey<FormState>();
+    final titleController = TextEditingController();
+    int passingScore = 80;
+    bool isCreating = false;
+
+    final createdModule = await showDialog<CourseModule>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: Text(isExam ? 'Nuevo Examen' : 'Nuevo Módulo'),
+              content: SingleChildScrollView(
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextFormField(
+                        controller: titleController,
+                        enabled: !isCreating,
+                        decoration: InputDecoration(
+                          labelText: isExam
+                              ? 'Título del examen *'
+                              : 'Título del módulo *',
+                          hintText: isExam
+                              ? 'Ej. Evaluación Parcial 1'
+                              : 'Ej. Módulo 2: Cuantificadores',
+                          border: const OutlineInputBorder(),
+                        ),
+                        validator: (v) => (v == null || v.trim().isEmpty)
+                            ? 'El título es obligatorio'
+                            : null,
+                      ),
+                      if (isExam) ...[
+                        const SizedBox(height: 14),
+                        DropdownButtonFormField<int>(
+                          initialValue: passingScore,
+                          decoration: const InputDecoration(
+                            labelText: 'Nota mínima de aprobación',
+                            border: OutlineInputBorder(),
+                          ),
+                          items: const [
+                            DropdownMenuItem(value: 60, child: Text('60%')),
+                            DropdownMenuItem(value: 70, child: Text('70%')),
+                            DropdownMenuItem(value: 80, child: Text('80%')),
+                            DropdownMenuItem(value: 90, child: Text('90%')),
+                            DropdownMenuItem(value: 100, child: Text('100%')),
+                          ],
+                          onChanged: isCreating
+                              ? null
+                              : (val) {
+                                  if (val != null) {
+                                    setDialogState(() => passingScore = val);
+                                  }
+                                },
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed:
+                      isCreating ? null : () => Navigator.pop(dialogContext),
+                  child: const Text('Cancelar'),
+                ),
+                FilledButton(
+                  onPressed: isCreating
+                      ? null
+                      : () async {
+                          if (!(formKey.currentState?.validate() ?? false)) {
+                            return;
+                          }
+                          setDialogState(() => isCreating = true);
+                          try {
+                            final created =
+                                await widget.courseService.createModule(
+                              courseId: widget.courseId,
+                              title: titleController.text.trim(),
+                              isExam: isExam,
+                              passingScore: isExam ? passingScore : 100,
+                            );
+                            if (dialogContext.mounted) {
+                              Navigator.pop(dialogContext, created);
+                            }
+                          } on CourseServiceException catch (e) {
+                            setDialogState(() => isCreating = false);
+                            if (context.mounted) {
+                              _showSnackBar(e.message, isError: true);
+                            }
+                          }
+                        },
+                  child: isCreating
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Crear'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    titleController.dispose();
+
+    if (createdModule != null && mounted) {
+      await _openEditor(createdModule);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_course?.title ?? 'Temario del curso'),
+        actions: [
+          FilterChip(
+            label: const Text('Modo Editor'),
+            selected: _editorBypassLocks,
+            onSelected: (val) => setState(() => _editorBypassLocks = val),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      floatingActionButton: (_isLoading || _course == null)
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: _isMutating ? null : _openAddMenu,
+              icon: const Icon(Icons.add),
+              label: const Text('Agregar'),
+            ),
+      body: _buildBody(theme),
+    );
+  }
+
+  Widget _buildBody(ThemeData theme) {
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (_errorMessage != null || _course == null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _errorMessage ?? 'No se pudo cargar el temario.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: _loadSyllabus,
+                child: const Text('Reintentar'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final modules = _course!.modules;
+    final totalCount = modules.length;
+    final completedCount = modules.where((m) => m.isCompleted).length;
+    final examCount = modules.where((m) => m.isExam).length;
+    final regularCount = totalCount - examCount;
+    final progressRatio = totalCount == 0 ? 0.0 : completedCount / totalCount;
+    final percent = (progressRatio * 100).round();
+
+    return RefreshIndicator(
+      onRefresh: _loadSyllabus,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+        children: [
+          Card(
+            elevation: 1,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    _course!.title,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '$regularCount módulos • $examCount exámenes',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Progreso: $completedCount / $totalCount',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        '$percent%',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: theme.colorScheme.primary,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  LinearProgressIndicator(
+                    value: progressRatio,
+                    minHeight: 8,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (modules.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 32),
+              child: Text(
+                'Este curso no tiene módulos aún.\nPulsa "+ Agregar" para crear el primero.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyLarge,
+              ),
+            )
+          else
+            ...List.generate(modules.length, (index) {
+              final item = modules[index];
+              final unlocked = _isUnlocked(modules, index);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: _SyllabusItemCard(
+                  item: item,
+                  index: index,
+                  totalCount: modules.length,
+                  unlocked: unlocked,
+                  editorBypassLocks: _editorBypassLocks,
+                  isMutating: _isMutating,
+                  onTap: () => _openModule(item, unlocked),
+                  onEdit: () => _openEditor(item),
+                  onMoveUp: () => _moveModule(modules, index, -1),
+                  onMoveDown: () => _moveModule(modules, index, 1),
+                  onDelete: () => _confirmDeleteModule(item),
+                ),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+}
+
+class _SyllabusItemCard extends StatelessWidget {
+  final CourseModule item;
+  final int index;
+  final int totalCount;
+  final bool unlocked;
+  final bool editorBypassLocks;
+  final bool isMutating;
+  final VoidCallback onTap;
+  final VoidCallback onEdit;
+  final VoidCallback onMoveUp;
+  final VoidCallback onMoveDown;
+  final VoidCallback onDelete;
+
+  const _SyllabusItemCard({
+    required this.item,
+    required this.index,
+    required this.totalCount,
+    required this.unlocked,
+    required this.editorBypassLocks,
+    required this.isMutating,
+    required this.onTap,
+    required this.onEdit,
+    required this.onMoveUp,
+    required this.onMoveDown,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final visuallyLocked = !unlocked && !editorBypassLocks;
+
+    return Opacity(
+      opacity: visuallyLocked ? 0.62 : 1.0,
+      child: Card(
+        elevation: 1,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: item.isExam
+                ? colorScheme.tertiary.withValues(alpha: 0.45)
+                : colorScheme.outlineVariant,
+          ),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    CircleAvatar(
+                      backgroundColor: item.isCompleted
+                          ? Colors.green.withValues(alpha: 0.16)
+                          : (item.isExam
+                                ? colorScheme.tertiaryContainer
+                                : colorScheme.primaryContainer),
+                      child: Icon(
+                        visuallyLocked
+                            ? Icons.lock_outline
+                            : (item.isCompleted
+                                  ? Icons.check_circle
+                                  : (item.isExam
+                                        ? Icons.quiz_outlined
+                                        : Icons.menu_book_outlined)),
+                        color: visuallyLocked
+                            ? colorScheme.onSurfaceVariant
+                            : (item.isCompleted
+                                  ? Colors.green.shade700
+                                  : (item.isExam
+                                        ? colorScheme.onTertiaryContainer
+                                        : colorScheme.onPrimaryContainer)),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              Chip(
+                                label: Text(
+                                  item.isExam ? 'EXAMEN' : 'MÓDULO',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: item.isExam
+                                        ? colorScheme.onTertiaryContainer
+                                        : colorScheme.onPrimaryContainer,
+                                  ),
+                                ),
+                                backgroundColor: item.isExam
+                                    ? colorScheme.tertiaryContainer
+                                    : colorScheme.primaryContainer,
+                                visualDensity: VisualDensity.compact,
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              _SyllabusStatusChip(
+                                isCompleted: item.isCompleted,
+                                unlocked: unlocked,
+                              ),
+                              if (!item.isPublished)
+                                Chip(
+                                  label: Text(
+                                    'Borrador',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: Colors.amber.shade900,
+                                    ),
+                                  ),
+                                  backgroundColor:
+                                      Colors.amber.withValues(alpha: 0.2),
+                                  visualDensity: VisualDensity.compact,
+                                  materialTapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            '${index + 1}. ${item.title}',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          if (item.isExam)
+                            Text(
+                              'Mín. ${item.passingScore}%'
+                              '${item.bestScore > 0 ? ' • Mejor: ${item.bestScore}%' : ''}',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            )
+                          else
+                            Text(
+                              '${item.blocksCount} bloques publicados',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const Divider(height: 18),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    IconButton(
+                      tooltip: 'Editar contenido',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: isMutating ? null : onEdit,
+                      icon: const Icon(Icons.edit_note),
+                    ),
+                    IconButton(
+                      tooltip: 'Subir',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: (isMutating || index == 0) ? null : onMoveUp,
+                      icon: const Icon(Icons.arrow_upward),
+                    ),
+                    IconButton(
+                      tooltip: 'Bajar',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: (isMutating || index == totalCount - 1)
+                          ? null
+                          : onMoveDown,
+                      icon: const Icon(Icons.arrow_downward),
+                    ),
+                    IconButton(
+                      tooltip: 'Eliminar',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: isMutating ? null : onDelete,
+                      icon: Icon(
+                        Icons.delete_outline,
+                        color: colorScheme.error,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SyllabusStatusChip extends StatelessWidget {
+  final bool isCompleted;
+  final bool unlocked;
+
+  const _SyllabusStatusChip({
+    required this.isCompleted,
+    required this.unlocked,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (isCompleted) {
+      return Chip(
+        label: Text(
+          'Completado',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: Colors.green.shade800,
+          ),
+        ),
+        backgroundColor: Colors.green.withValues(alpha: 0.15),
+        visualDensity: VisualDensity.compact,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      );
+    }
+
+    if (unlocked) {
+      return Chip(
+        label: Text(
+          'Disponible',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+        ),
+        backgroundColor:
+            Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.4),
+        visualDensity: VisualDensity.compact,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      );
+    }
+
+    return const Chip(
+      label: Text(
+        'Bloqueado',
+        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+      ),
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+  }
+}

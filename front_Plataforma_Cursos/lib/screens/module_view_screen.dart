@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import '../models/block_type.dart';
+import '../models/content_block.dart';
 import '../models/course_module.dart';
 import '../services/auth_service.dart';
+import '../services/course_service.dart';
 import '../services/module_service.dart';
 import '../widgets/blocks/block_renderer_widget.dart';
 import 'module_editor_screen.dart';
@@ -8,14 +11,20 @@ import 'module_editor_screen.dart';
 class ModuleViewScreen extends StatefulWidget {
   final AuthUser user;
   final ModuleService moduleService;
+  final CourseService? courseService;
   final String? moduleId;
+  final bool isExam;
+  final int passingScore;
   final VoidCallback onLogout;
 
   const ModuleViewScreen({
     super.key,
     required this.user,
     required this.moduleService,
+    this.courseService,
     this.moduleId,
+    this.isExam = false,
+    this.passingScore = 100,
     required this.onLogout,
   });
 
@@ -26,12 +35,26 @@ class ModuleViewScreen extends StatefulWidget {
 class _ModuleViewScreenState extends State<ModuleViewScreen> {
   CourseModule? _module;
   bool _isLoading = true;
+  bool _isSubmitting = false;
+  bool _examSubmitted = false;
+  int _examAttempt = 0;
+  final Map<String, bool?> _examResults = {};
   String? _errorMessage;
 
   @override
   void initState() {
     super.initState();
     _loadModule();
+  }
+
+  bool get _effectiveIsExam => _module?.isExam ?? widget.isExam;
+  int get _effectivePassingScore =>
+      _module?.passingScore ?? widget.passingScore;
+
+  static bool _isEvaluableBlock(ContentBlock block) {
+    return block.type == BlockType.multipleChoice ||
+        block.type == BlockType.trueFalse ||
+        block.type == BlockType.matching;
   }
 
   Future<void> _loadModule() async {
@@ -53,6 +76,13 @@ class _ModuleViewScreenState extends State<ModuleViewScreen> {
       setState(() {
         _module = module;
         _isLoading = false;
+        _examSubmitted = false;
+        _examResults.clear();
+        for (final block in module.blocks) {
+          if (_isEvaluableBlock(block)) {
+            _examResults[block.id] = null;
+          }
+        }
       });
     } on ModuleServiceException catch (e) {
       if (!mounted) return;
@@ -84,6 +114,116 @@ class _ModuleViewScreenState extends State<ModuleViewScreen> {
 
     if (!mounted) return;
     await _loadModule();
+  }
+
+  void _showSnackBar(String message, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: isError ? Theme.of(context).colorScheme.error : null,
+        ),
+      );
+  }
+
+  Future<void> _completeRegularModule() async {
+    final module = _module;
+    final courseService = widget.courseService;
+    if (module == null || _isSubmitting) return;
+
+    if (courseService == null) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+    try {
+      await courseService.completeModule(module.id, score: 100);
+      if (!mounted) return;
+      _showSnackBar('¡Módulo completado!');
+      Navigator.of(context).pop(true);
+    } on CourseServiceException catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      _showSnackBar(e.message, isError: true);
+    }
+  }
+
+  bool get _allExamQuestionsAnswered {
+    if (_examResults.isEmpty) return true;
+    return !_examResults.values.contains(null);
+  }
+
+  Future<void> _submitExam() async {
+    final module = _module;
+    if (module == null || _isSubmitting || !_allExamQuestionsAnswered) return;
+
+    final total = _examResults.length;
+    final correct = _examResults.values.where((v) => v == true).length;
+    final score = total == 0 ? 100 : ((correct / total) * 100).round();
+    final passingScore = _effectivePassingScore;
+
+    setState(() {
+      _examSubmitted = true;
+      _isSubmitting = true;
+    });
+
+    try {
+      if (widget.courseService != null) {
+        await widget.courseService!.completeModule(module.id, score: score);
+      }
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+
+      final passed = score >= passingScore;
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(passed ? '¡Examen aprobado!' : 'Examen no aprobado'),
+          content: Text(
+            passed
+                ? '¡Examen aprobado con $score%!'
+                : 'Obtuviste $score% (mínimo requerido: $passingScore%). Debes repetir todo el examen.',
+          ),
+          actions: [
+            if (passed)
+              FilledButton(
+                onPressed: () {
+                  Navigator.pop(dialogContext);
+                  Navigator.of(context).pop(true);
+                },
+                child: const Text('Volver al temario'),
+              )
+            else
+              FilledButton(
+                onPressed: () {
+                  Navigator.pop(dialogContext);
+                  _resetExamAttempt();
+                },
+                child: const Text('Reintentar examen completo'),
+              ),
+          ],
+        ),
+      );
+    } on CourseServiceException catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      _showSnackBar(e.message, isError: true);
+    }
+  }
+
+  void _resetExamAttempt() {
+    setState(() {
+      _examSubmitted = false;
+      _examAttempt += 1;
+      for (final key in _examResults.keys.toList()) {
+        _examResults[key] = null;
+      }
+    });
   }
 
   @override
@@ -180,6 +320,8 @@ class _ModuleViewScreenState extends State<ModuleViewScreen> {
       );
     }
 
+    final isExam = _effectiveIsExam;
+
     return RefreshIndicator(
       onRefresh: _loadModule,
       child: LayoutBuilder(
@@ -188,17 +330,104 @@ class _ModuleViewScreenState extends State<ModuleViewScreen> {
               ? (constraints.maxWidth - 780) / 2
               : 16.0;
 
-          return ListView.separated(
+          return ListView(
+            key: ValueKey('attempt-$_examAttempt'),
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.symmetric(
               horizontal: horizontalPadding,
               vertical: 20,
             ),
-            itemCount: blocks.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 16),
-            itemBuilder: (context, index) {
-              return BlockRendererWidget(block: blocks[index]);
-            },
+            children: [
+              if (isExam) ...[
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.tertiaryContainer.withValues(
+                      alpha: 0.6,
+                    ),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: theme.colorScheme.tertiary.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.quiz_outlined,
+                        color: theme.colorScheme.onTertiaryContainer,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Modo Examen — Responde todas las preguntas en un solo intento. '
+                          'Nota mínima para aprobar: $_effectivePassingScore%',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onTertiaryContainer,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+              ...List.generate(blocks.length, (index) {
+                final block = blocks[index];
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: BlockRendererWidget(
+                    block: block,
+                    examMode: isExam,
+                    examSubmitted: _examSubmitted,
+                    onAnswerEvaluated: _isEvaluableBlock(block)
+                        ? (result) {
+                            setState(() {
+                              _examResults[block.id] = result;
+                            });
+                          }
+                        : null,
+                  ),
+                );
+              }),
+              const SizedBox(height: 8),
+              if (isExam)
+                FilledButton.icon(
+                  onPressed:
+                      (_isSubmitting ||
+                          _examSubmitted ||
+                          !_allExamQuestionsAnswered)
+                      ? null
+                      : _submitExam,
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                  ),
+                  icon: _isSubmitting
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.assignment_turned_in_outlined),
+                  label: const Text('Enviar y calificar examen'),
+                )
+              else if (widget.courseService != null)
+                FilledButton.icon(
+                  onPressed: _isSubmitting ? null : _completeRegularModule,
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                  ),
+                  icon: _isSubmitting
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.check_circle_outline),
+                  label: const Text('Completar módulo y continuar'),
+                ),
+            ],
           );
         },
       ),

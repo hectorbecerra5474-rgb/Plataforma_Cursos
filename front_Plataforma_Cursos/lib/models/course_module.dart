@@ -10,6 +10,7 @@ class CourseModule {
   final int passingScore;
   final bool isCompleted;
   final int bestScore;
+  final int blocksCount;
   final List<ContentBlock> blocks;
 
   const CourseModule({
@@ -22,6 +23,7 @@ class CourseModule {
     this.passingScore = 100,
     this.isCompleted = false,
     this.bestScore = 0,
+    this.blocksCount = 0,
     this.blocks = const [],
   });
 
@@ -46,6 +48,7 @@ class CourseModule {
       passingScore: (json['passingScore'] as num?)?.toInt() ?? 100,
       isCompleted: json['isCompleted'] == true,
       bestScore: (json['bestScore'] as num?)?.toInt() ?? 0,
+      blocksCount: (json['blocksCount'] as num?)?.toInt() ?? blocks.length,
       blocks: blocks,
     );
   }
@@ -61,6 +64,7 @@ class CourseModule {
       'passingScore': passingScore,
       'isCompleted': isCompleted,
       'bestScore': bestScore,
+      'blocksCount': blocksCount,
       'blocks': blocks.map((b) => b.toJson()).toList(),
     };
   }
@@ -75,6 +79,7 @@ class CourseModule {
     int? passingScore,
     bool? isCompleted,
     int? bestScore,
+    int? blocksCount,
     List<ContentBlock>? blocks,
   }) {
     return CourseModule(
@@ -87,6 +92,7 @@ class CourseModule {
       passingScore: passingScore ?? this.passingScore,
       isCompleted: isCompleted ?? this.isCompleted,
       bestScore: bestScore ?? this.bestScore,
+      blocksCount: blocksCount ?? this.blocksCount,
       blocks: blocks ?? List<ContentBlock>.from(this.blocks),
     );
   }

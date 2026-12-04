@@ -38,7 +38,12 @@ describe('Course Catalog, Cover & Progress API Verification', () => {
     original.courseCreate = Course.create;
     original.courseFindByPk = Course.findByPk;
     original.moduleCreate = Module.create;
+    original.moduleMax = Module.max;
+    original.moduleFindAll = Module.findAll;
+    original.moduleFindByPk = Module.findByPk;
     original.progressFindAll = UserModuleProgress.findAll;
+    original.progressFindOne = UserModuleProgress.findOne;
+    original.progressCreate = UserModuleProgress.create;
 
     server = http.createServer(app);
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -53,7 +58,12 @@ describe('Course Catalog, Cover & Progress API Verification', () => {
     Course.create = original.courseCreate;
     Course.findByPk = original.courseFindByPk;
     Module.create = original.moduleCreate;
+    Module.max = original.moduleMax;
+    Module.findAll = original.moduleFindAll;
+    Module.findByPk = original.moduleFindByPk;
     UserModuleProgress.findAll = original.progressFindAll;
+    UserModuleProgress.findOne = original.progressFindOne;
+    UserModuleProgress.create = original.progressCreate;
     await new Promise((resolve) => server.close(resolve));
   });
 
@@ -233,5 +243,118 @@ describe('Course Catalog, Cover & Progress API Verification', () => {
     assert.equal(okRes.data.title, 'Actualizado');
     assert.equal(okRes.data.price, 15);
     assert.equal(okRes.data.isPublished, true);
+  });
+
+  it('POST /api/courses/:courseId/modules creates module or exam at next orderIndex', async () => {
+    const courseId = '11111111-1111-4111-8111-111111111111';
+    Course.findByPk = async (id) => ({ id });
+    Module.max = async () => 1;
+    Module.create = async (payload) => ({
+      id: '44444444-4444-4444-8444-444444444444',
+      ...payload,
+    });
+
+    const res = await request('POST', `/api/courses/${courseId}/modules`, {
+      headers: { Authorization: `Bearer ${LOCAL_TEST_TOKEN}` },
+      body: { title: 'Examen Final', isExam: true, passingScore: 80 },
+    });
+
+    assert.equal(res.status, 201);
+    assert.equal(res.data.orderIndex, 2);
+    assert.equal(res.data.isExam, true);
+    assert.equal(res.data.passingScore, 80);
+  });
+
+  it('PATCH /api/courses/:courseId/modules/reorder updates orderIndex transactionally', async () => {
+    const courseId = '11111111-1111-4111-8111-111111111111';
+    const m1 = {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
+      orderIndex: 0,
+      async save() {},
+    };
+    const m2 = {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2',
+      orderIndex: 1,
+      async save() {},
+    };
+
+    Course.findByPk = async (id) => ({ id });
+    Module.findAll = async () => [m1, m2];
+
+    const res = await request(
+      'PATCH',
+      `/api/courses/${courseId}/modules/reorder`,
+      {
+        headers: { Authorization: `Bearer ${LOCAL_TEST_TOKEN}` },
+        body: { orderedModuleIds: [m2.id, m1.id] },
+      }
+    );
+
+    assert.equal(res.status, 200);
+    assert.equal(m2.orderIndex, 0);
+    assert.equal(m1.orderIndex, 1);
+  });
+
+  it('DELETE /api/modules/:moduleId deletes module and renormalizes orderIndex', async () => {
+    const moduleId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
+    const remaining = {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2',
+      orderIndex: 2,
+      async save() {},
+    };
+
+    Module.findByPk = async () => ({
+      id: moduleId,
+      courseId: '11111111-1111-4111-8111-111111111111',
+      async destroy() {},
+    });
+    Module.findAll = async () => [remaining];
+
+    const res = await request('DELETE', `/api/modules/${moduleId}`, {
+      headers: { Authorization: `Bearer ${LOCAL_TEST_TOKEN}` },
+    });
+
+    assert.equal(res.status, 200);
+    assert.equal(remaining.orderIndex, 0);
+  });
+
+  it('POST /api/modules/:moduleId/complete evaluates exam score and updates UserModuleProgress', async () => {
+    const userId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const moduleId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const token = jwt.sign(
+      { id: userId, username: 'student1', role: 'student' },
+      process.env.JWT_SECRET || 'dev-lms-secret-key',
+      { algorithm: 'HS256' }
+    );
+
+    Module.findByPk = async () => ({
+      id: moduleId,
+      isExam: true,
+      passingScore: 80,
+    });
+    UserModuleProgress.findOne = async () => null;
+    let createdPayload;
+    UserModuleProgress.create = async (payload) => {
+      createdPayload = payload;
+      return payload;
+    };
+
+    const failRes = await request('POST', `/api/modules/${moduleId}/complete`, {
+      headers: { Authorization: `Bearer ${token}` },
+      body: { score: 60 },
+    });
+    assert.equal(failRes.status, 200);
+    assert.equal(failRes.data.passed, false);
+    assert.equal(createdPayload.isCompleted, false);
+    assert.equal(createdPayload.bestScore, 60);
+
+    const passRes = await request('POST', `/api/modules/${moduleId}/complete`, {
+      headers: { Authorization: `Bearer ${token}` },
+      body: { score: 90 },
+    });
+    assert.equal(passRes.status, 200);
+    assert.equal(passRes.data.passed, true);
+    assert.equal(createdPayload.isCompleted, true);
+    assert.equal(createdPayload.bestScore, 90);
   });
 });
