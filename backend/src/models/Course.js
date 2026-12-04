@@ -20,6 +20,19 @@ const Course = sequelize.define(
       type: DataTypes.TEXT,
       allowNull: true,
     },
+    bannerUrl: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+    promoVideoUrl: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+    price: {
+      type: DataTypes.DECIMAL(10, 2),
+      allowNull: false,
+      defaultValue: 0.0,
+    },
     isPublished: {
       type: DataTypes.BOOLEAN,
       allowNull: false,

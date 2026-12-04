@@ -101,11 +101,14 @@ class _ModuleEditorScreenState extends State<ModuleEditorScreen> {
   Future<void> _openAddBlockSelector() async {
     final selectedType = await showModalBottomSheet<BlockType>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       showDragHandle: true,
       builder: (context) {
+        final bottomInset = MediaQuery.of(context).viewInsets.bottom;
         return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, bottomInset + 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,

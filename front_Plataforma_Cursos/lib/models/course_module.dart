@@ -6,6 +6,10 @@ class CourseModule {
   final String title;
   final int orderIndex;
   final bool isPublished;
+  final bool isExam;
+  final int passingScore;
+  final bool isCompleted;
+  final int bestScore;
   final List<ContentBlock> blocks;
 
   const CourseModule({
@@ -14,7 +18,11 @@ class CourseModule {
     required this.title,
     required this.orderIndex,
     required this.isPublished,
-    required this.blocks,
+    this.isExam = false,
+    this.passingScore = 100,
+    this.isCompleted = false,
+    this.bestScore = 0,
+    this.blocks = const [],
   });
 
   factory CourseModule.fromJson(Map<String, dynamic> json) {
@@ -34,6 +42,10 @@ class CourseModule {
       title: json['title']?.toString() ?? 'Módulo',
       orderIndex: (json['orderIndex'] as num?)?.toInt() ?? 0,
       isPublished: json['isPublished'] == true,
+      isExam: json['isExam'] == true,
+      passingScore: (json['passingScore'] as num?)?.toInt() ?? 100,
+      isCompleted: json['isCompleted'] == true,
+      bestScore: (json['bestScore'] as num?)?.toInt() ?? 0,
       blocks: blocks,
     );
   }
@@ -45,6 +57,10 @@ class CourseModule {
       'title': title,
       'orderIndex': orderIndex,
       'isPublished': isPublished,
+      'isExam': isExam,
+      'passingScore': passingScore,
+      'isCompleted': isCompleted,
+      'bestScore': bestScore,
       'blocks': blocks.map((b) => b.toJson()).toList(),
     };
   }
@@ -55,6 +71,10 @@ class CourseModule {
     String? title,
     int? orderIndex,
     bool? isPublished,
+    bool? isExam,
+    int? passingScore,
+    bool? isCompleted,
+    int? bestScore,
     List<ContentBlock>? blocks,
   }) {
     return CourseModule(
@@ -63,6 +83,10 @@ class CourseModule {
       title: title ?? this.title,
       orderIndex: orderIndex ?? this.orderIndex,
       isPublished: isPublished ?? this.isPublished,
+      isExam: isExam ?? this.isExam,
+      passingScore: passingScore ?? this.passingScore,
+      isCompleted: isCompleted ?? this.isCompleted,
+      bestScore: bestScore ?? this.bestScore,
       blocks: blocks ?? List<ContentBlock>.from(this.blocks),
     );
   }

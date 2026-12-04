@@ -36,6 +36,16 @@ const Module = sequelize.define(
       allowNull: false,
       defaultValue: false,
     },
+    isExam: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
+    passingScore: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 100,
+    },
   },
   {
     tableName: 'modules',

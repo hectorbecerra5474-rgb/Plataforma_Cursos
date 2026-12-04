@@ -1,0 +1,653 @@
+import 'package:material_ui/material_ui.dart';
+import '../models/course_detail.dart';
+import '../models/video_block_content.dart';
+import '../services/auth_service.dart';
+import '../services/course_service.dart';
+import '../services/module_service.dart';
+import '../widgets/blocks/text_block_widget.dart';
+import '../widgets/blocks/video_block_widget.dart';
+import 'module_view_screen.dart';
+
+class CourseCoverScreen extends StatefulWidget {
+  final String courseId;
+  final AuthUser user;
+  final CourseService courseService;
+  final ModuleService moduleService;
+  final VoidCallback onLogout;
+
+  const CourseCoverScreen({
+    super.key,
+    required this.courseId,
+    required this.user,
+    required this.courseService,
+    required this.moduleService,
+    required this.onLogout,
+  });
+
+  @override
+  State<CourseCoverScreen> createState() => _CourseCoverScreenState();
+}
+
+class _CourseCoverScreenState extends State<CourseCoverScreen> {
+  CourseDetail? _course;
+  bool _isLoading = true;
+  bool _isTogglingPublish = false;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCourse();
+  }
+
+  Future<void> _loadCourse() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final course = await widget.courseService.getCourseDetail(widget.courseId);
+      if (!mounted) return;
+      setState(() {
+        _course = course;
+        _isLoading = false;
+      });
+    } on CourseServiceException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = e.message;
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = 'No se pudo cargar la portada del curso.';
+        _isLoading = false;
+      });
+    }
+  }
+
+  void _showSnackBar(String message, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: isError ? Theme.of(context).colorScheme.error : null,
+        ),
+      );
+  }
+
+  Future<void> _togglePublish() async {
+    final course = _course;
+    if (course == null || _isTogglingPublish) return;
+    setState(() => _isTogglingPublish = true);
+
+    try {
+      final updated = await widget.courseService.updateCourse(course.id, {
+        'isPublished': !course.isPublished,
+      });
+      if (!mounted) return;
+      setState(() {
+        _course = updated;
+        _isTogglingPublish = false;
+      });
+      _showSnackBar(
+        updated.isPublished
+            ? 'Curso publicado correctamente.'
+            : 'Curso marcado como borrador.',
+      );
+    } on CourseServiceException catch (e) {
+      if (!mounted) return;
+      setState(() => _isTogglingPublish = false);
+      _showSnackBar(e.message, isError: true);
+    }
+  }
+
+  Future<void> _openCoverEditor() async {
+    final course = _course;
+    if (course == null) return;
+
+    final updated = await showModalBottomSheet<CourseDetail>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => _CourseCoverEditorSheet(
+        course: course,
+        courseService: widget.courseService,
+      ),
+    );
+
+    if (updated != null && mounted) {
+      setState(() => _course = updated);
+      _showSnackBar('Portada actualizada correctamente.');
+    }
+  }
+
+  void _goToSyllabus() {
+    final course = _course;
+    if (course == null) return;
+
+    if (course.modules.isEmpty) {
+      _showSnackBar('Temario disponible próximamente (Paso 4B).');
+      return;
+    }
+
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ModuleViewScreen(
+          user: widget.user,
+          moduleService: widget.moduleService,
+          moduleId: course.modules.first.id,
+          onLogout: widget.onLogout,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final course = _course;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(course?.title ?? 'Portada del Curso'),
+        actions: [
+          if (course != null) ...[
+            IconButton(
+              tooltip: 'Editar portada',
+              onPressed: _openCoverEditor,
+              icon: const Icon(Icons.edit_outlined),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: FilledButton.tonalIcon(
+                onPressed: _isTogglingPublish ? null : _togglePublish,
+                icon: _isTogglingPublish
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(
+                        course.isPublished
+                            ? Icons.unpublished_outlined
+                            : Icons.publish_rounded,
+                      ),
+                label: Text(course.isPublished ? 'Despublicar' : 'Publicar'),
+              ),
+            ),
+          ],
+        ],
+      ),
+      bottomNavigationBar: course == null
+          ? null
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: FilledButton.icon(
+                  onPressed: _goToSyllabus,
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                  ),
+                  icon: const Icon(Icons.menu_book_rounded),
+                  label: const Text('Ir al temario del curso'),
+                ),
+              ),
+            ),
+      body: _buildBody(theme, course),
+    );
+  }
+
+  Widget _buildBody(ThemeData theme, CourseDetail? course) {
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (_errorMessage != null || course == null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _errorMessage ?? 'Curso no encontrado.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: _loadCourse,
+                child: const Text('Reintentar'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: _loadCourse,
+      child: _CourseCoverBody(course: course),
+    );
+  }
+}
+
+class _CourseCoverBody extends StatelessWidget {
+  final CourseDetail course;
+
+  const _CourseCoverBody({required this.course});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final hasBanner =
+        course.bannerUrl != null && course.bannerUrl!.trim().isNotEmpty;
+    final promoVideoId = course.promoVideoUrl != null
+        ? VideoBlockContent.extractYoutubeId(course.promoVideoUrl!)
+        : null;
+    final priceLabel = course.price <= 0
+        ? 'Gratis'
+        : '\$${course.price.toStringAsFixed(2)} USD';
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final horizontalPadding = constraints.maxWidth > 840
+            ? (constraints.maxWidth - 780) / 2
+            : 16.0;
+
+        return ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(
+            horizontalPadding,
+            16,
+            horizontalPadding,
+            24,
+          ),
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: AspectRatio(
+                aspectRatio: 16 / 9,
+                child: hasBanner
+                    ? Image.network(
+                        course.bannerUrl!,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) =>
+                            _CoverBannerFallback(colorScheme: colorScheme),
+                      )
+                    : _CoverBannerFallback(colorScheme: colorScheme),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                Chip(
+                  label: Text(
+                    course.isPublished ? 'Publicado' : 'Borrador',
+                    style: TextStyle(
+                      color: course.isPublished
+                          ? Colors.green.shade800
+                          : Colors.amber.shade900,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  backgroundColor: course.isPublished
+                      ? Colors.green.withValues(alpha: 0.15)
+                      : Colors.amber.withValues(alpha: 0.2),
+                ),
+                Chip(
+                  label: Text(
+                    priceLabel,
+                    style: TextStyle(
+                      color: colorScheme.onSecondaryContainer,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  backgroundColor: colorScheme.secondaryContainer,
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              course.title,
+              style: theme.textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            if (promoVideoId != null) ...[
+              const SizedBox(height: 20),
+              VideoBlockWidget(
+                content: VideoBlockContent(
+                  title: 'Video promocional',
+                  url: course.promoVideoUrl!,
+                  videoId: promoVideoId,
+                ),
+              ),
+            ],
+            const SizedBox(height: 20),
+            Text(
+              'Acerca de este curso',
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 10),
+            if (course.description != null &&
+                course.description!.trim().isNotEmpty)
+              TextBlockWidget(markdown: course.description!)
+            else
+              Text(
+                'Este curso aún no tiene descripción de portada.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _CoverBannerFallback extends StatelessWidget {
+  final ColorScheme colorScheme;
+
+  const _CoverBannerFallback({required this.colorScheme});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            colorScheme.primaryContainer,
+            colorScheme.secondaryContainer,
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: Center(
+        child: Icon(
+          Icons.school_rounded,
+          size: 64,
+          color: colorScheme.onPrimaryContainer.withValues(alpha: 0.75),
+        ),
+      ),
+    );
+  }
+}
+
+enum _CoverEditorTab { edit, preview }
+
+class _CourseCoverEditorSheet extends StatefulWidget {
+  final CourseDetail course;
+  final CourseService courseService;
+
+  const _CourseCoverEditorSheet({
+    required this.course,
+    required this.courseService,
+  });
+
+  @override
+  State<_CourseCoverEditorSheet> createState() =>
+      _CourseCoverEditorSheetState();
+}
+
+class _CourseCoverEditorSheetState extends State<_CourseCoverEditorSheet> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _titleController;
+  late final TextEditingController _bannerController;
+  late final TextEditingController _videoController;
+  late final TextEditingController _priceController;
+  late final TextEditingController _descriptionController;
+
+  _CoverEditorTab _tab = _CoverEditorTab.edit;
+  bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _titleController = TextEditingController(text: widget.course.title);
+    _bannerController =
+        TextEditingController(text: widget.course.bannerUrl ?? '');
+    _videoController =
+        TextEditingController(text: widget.course.promoVideoUrl ?? '');
+    _priceController = TextEditingController(
+      text: widget.course.price.toStringAsFixed(2),
+    );
+    _descriptionController =
+        TextEditingController(text: widget.course.description ?? '');
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _bannerController.dispose();
+    _videoController.dispose();
+    _priceController.dispose();
+    _descriptionController.dispose();
+    super.dispose();
+  }
+
+  CourseDetail _buildPreviewCourse() {
+    final parsedPrice = double.tryParse(_priceController.text.trim()) ?? 0.0;
+    return CourseDetail(
+      id: widget.course.id,
+      title: _titleController.text.trim().isEmpty
+          ? widget.course.title
+          : _titleController.text.trim(),
+      description: _descriptionController.text,
+      bannerUrl: _bannerController.text.trim().isEmpty
+          ? null
+          : _bannerController.text.trim(),
+      promoVideoUrl: _videoController.text.trim().isEmpty
+          ? null
+          : _videoController.text.trim(),
+      price: parsedPrice < 0 ? 0.0 : parsedPrice,
+      isPublished: widget.course.isPublished,
+      authorId: widget.course.authorId,
+      modules: widget.course.modules,
+    );
+  }
+
+  Future<void> _save() async {
+    if (_isSaving) return;
+    if (_tab == _CoverEditorTab.preview) {
+      setState(() => _tab = _CoverEditorTab.edit);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _save());
+      return;
+    }
+
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
+    setState(() => _isSaving = true);
+    final parsedPrice = double.tryParse(_priceController.text.trim()) ?? 0.0;
+
+    try {
+      final updated = await widget.courseService.updateCourse(
+        widget.course.id,
+        {
+          'title': _titleController.text.trim(),
+          'bannerUrl': _bannerController.text.trim(),
+          'promoVideoUrl': _videoController.text.trim(),
+          'price': parsedPrice,
+          'description': _descriptionController.text,
+        },
+      );
+      if (!mounted) return;
+      Navigator.pop(context, updated);
+    } on CourseServiceException catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, bottomInset + 20),
+      child: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Editar portada del curso',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+              ),
+              const SizedBox(height: 12),
+              SegmentedButton<_CoverEditorTab>(
+                segments: const [
+                  ButtonSegment<_CoverEditorTab>(
+                    value: _CoverEditorTab.edit,
+                    icon: Icon(Icons.edit_outlined),
+                    label: Text('Editar'),
+                  ),
+                  ButtonSegment<_CoverEditorTab>(
+                    value: _CoverEditorTab.preview,
+                    icon: Icon(Icons.visibility_outlined),
+                    label: Text('Vista previa'),
+                  ),
+                ],
+                selected: {_tab},
+                onSelectionChanged: _isSaving
+                    ? null
+                    : (s) => setState(() => _tab = s.first),
+              ),
+              const SizedBox(height: 16),
+              if (_tab == _CoverEditorTab.edit) ...[
+                TextFormField(
+                  controller: _titleController,
+                  enabled: !_isSaving,
+                  decoration: const InputDecoration(
+                    labelText: 'Título *',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'El título es obligatorio'
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _bannerController,
+                  enabled: !_isSaving,
+                  keyboardType: TextInputType.url,
+                  decoration: const InputDecoration(
+                    labelText: 'URL de imagen banner (opcional)',
+                    hintText: 'https://ejemplo.com/banner.jpg',
+                    border: OutlineInputBorder(),
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+                if (_bannerController.text.trim().isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: SizedBox(
+                      height: 90,
+                      child: Image.network(
+                        _bannerController.text.trim(),
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => const Center(
+                          child: Text('No se pudo previsualizar el banner'),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _videoController,
+                  enabled: !_isSaving,
+                  keyboardType: TextInputType.url,
+                  decoration: const InputDecoration(
+                    labelText: 'URL de video promocional YouTube (opcional)',
+                    hintText: 'https://www.youtube.com/watch?v=...',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (v) {
+                    final trimmed = v?.trim() ?? '';
+                    if (trimmed.isEmpty) return null;
+                    if (VideoBlockContent.extractYoutubeId(trimmed) == null) {
+                      return 'URL de YouTube inválida';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _priceController,
+                  enabled: !_isSaving,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                    labelText: 'Precio (USD, 0 = Gratis)',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (v) {
+                    if (v == null || v.trim().isEmpty) return null;
+                    final parsed = double.tryParse(v.trim());
+                    if (parsed == null || parsed < 0) {
+                      return 'Ingresa un número válido mayor o igual a 0';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _descriptionController,
+                  enabled: !_isSaving,
+                  maxLines: null,
+                  minLines: 5,
+                  keyboardType: TextInputType.multiline,
+                  decoration: const InputDecoration(
+                    labelText: 'Descripción de portada (Markdown)',
+                    alignLabelWithHint: true,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ] else
+                _CourseCoverBody(course: _buildPreviewCourse()),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: _isSaving ? null : _save,
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                ),
+                child: _isSaving
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2.5),
+                      )
+                    : const Text('Guardar cambios'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

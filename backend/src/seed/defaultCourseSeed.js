@@ -25,6 +25,9 @@ async function ensureDefaultCourseSeed() {
       {
         title: DEMO_COURSE_TITLE,
         description: 'Curso inicial de demostración para el motor de bloques.',
+        bannerUrl: null,
+        promoVideoUrl: null,
+        price: 0,
         isPublished: true,
       },
       { transaction }
@@ -36,6 +39,8 @@ async function ensureDefaultCourseSeed() {
         title: DEMO_MODULE_TITLE,
         orderIndex: 0,
         isPublished: true,
+        isExam: false,
+        passingScore: 100,
       },
       { transaction }
     );

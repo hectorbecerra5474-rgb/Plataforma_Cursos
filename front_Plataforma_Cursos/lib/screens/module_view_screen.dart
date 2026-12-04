@@ -8,12 +8,14 @@ import 'module_editor_screen.dart';
 class ModuleViewScreen extends StatefulWidget {
   final AuthUser user;
   final ModuleService moduleService;
+  final String? moduleId;
   final VoidCallback onLogout;
 
   const ModuleViewScreen({
     super.key,
     required this.user,
     required this.moduleService,
+    this.moduleId,
     required this.onLogout,
   });
 
@@ -39,9 +41,14 @@ class _ModuleViewScreenState extends State<ModuleViewScreen> {
     });
 
     try {
-      final module = await widget.moduleService.getDefaultModule(
-        publishedOnly: true,
-      );
+      final module = widget.moduleId != null
+          ? await widget.moduleService.getModuleById(
+              widget.moduleId!,
+              publishedOnly: true,
+            )
+          : await widget.moduleService.getDefaultModule(
+              publishedOnly: true,
+            );
       if (!mounted) return;
       setState(() {
         _module = module;

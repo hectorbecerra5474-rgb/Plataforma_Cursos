@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plataforma_cursos_app/models/block_type.dart';
 import 'package:plataforma_cursos_app/models/content_block.dart';
+import 'package:plataforma_cursos_app/models/course_detail.dart';
 import 'package:plataforma_cursos_app/models/course_module.dart';
+import 'package:plataforma_cursos_app/models/course_summary.dart';
 import 'package:plataforma_cursos_app/models/video_block_content.dart';
 import 'package:plataforma_cursos_app/widgets/blocks/block_renderer_widget.dart';
 
@@ -236,5 +238,61 @@ void main() {
 
     expect(module.blocks.first.id, 'b1');
     expect(module.blocks.last.id, 'b2');
+  });
+
+  test('CourseSummary calculates progressRatio and parses numeric/string price', () {
+    final summary = CourseSummary.fromJson({
+      'id': 'c1',
+      'title': 'Curso Demo',
+      'price': '12.50',
+      'isPublished': true,
+      'totalModules': 4,
+      'completedModules': 2,
+    });
+
+    expect(summary.price, 12.5);
+    expect(summary.progressRatio, 0.5);
+
+    final empty = CourseSummary.fromJson({'id': 'c2', 'title': 'Vacío'});
+    expect(empty.progressRatio, 0.0);
+  });
+
+  test('CourseDetail parses sorted modules with exam and progress fields', () {
+    final detail = CourseDetail.fromJson({
+      'id': 'c1',
+      'title': 'Lógica',
+      'price': 0,
+      'isPublished': true,
+      'modules': [
+        {
+          'id': 'm2',
+          'courseId': 'c1',
+          'title': 'Examen',
+          'orderIndex': 1,
+          'isPublished': true,
+          'isExam': true,
+          'passingScore': 80,
+          'isCompleted': true,
+          'bestScore': 90,
+        },
+        {
+          'id': 'm1',
+          'courseId': 'c1',
+          'title': 'Intro',
+          'orderIndex': 0,
+          'isPublished': true,
+          'isExam': false,
+          'passingScore': 100,
+          'isCompleted': false,
+          'bestScore': 0,
+        },
+      ],
+    });
+
+    expect(detail.modules.first.id, 'm1');
+    expect(detail.modules.last.isExam, true);
+    expect(detail.modules.last.passingScore, 80);
+    expect(detail.modules.last.isCompleted, true);
+    expect(detail.modules.last.bestScore, 90);
   });
 }
