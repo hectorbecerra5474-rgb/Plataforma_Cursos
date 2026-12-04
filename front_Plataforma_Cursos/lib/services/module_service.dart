@@ -1,9 +1,11 @@
 import 'package:dio/dio.dart';
 import '../core/api_client.dart';
+import '../core/locale_controller.dart';
 import '../models/block_type.dart';
 import '../models/card_block_content.dart';
 import '../models/content_block.dart';
 import '../models/course_module.dart';
+import 'content_translator_service.dart';
 
 class ModuleServiceException implements Exception {
   final String message;
@@ -20,13 +22,16 @@ class ModuleService {
 
   ModuleService({required this.apiClient});
 
-  Future<CourseModule> getDefaultModule({bool publishedOnly = false}) async {
+  Future<CourseModule> getDefaultModule({
+    bool publishedOnly = false,
+    bool translate = true,
+  }) async {
     try {
       final response = await apiClient.dio.get<Map<String, dynamic>>(
         '/api/modules/default',
         queryParameters: publishedOnly ? {'publishedOnly': 'true'} : null,
       );
-      return _parseModuleResponse(response.data);
+      return await _parseModuleResponse(response.data, translate: translate);
     } on DioException catch (e) {
       throw _mapDioError(e);
     }
@@ -35,13 +40,14 @@ class ModuleService {
   Future<CourseModule> getModuleById(
     String moduleId, {
     bool publishedOnly = false,
+    bool translate = true,
   }) async {
     try {
       final response = await apiClient.dio.get<Map<String, dynamic>>(
         '/api/modules/$moduleId',
         queryParameters: publishedOnly ? {'publishedOnly': 'true'} : null,
       );
-      return _parseModuleResponse(response.data);
+      return await _parseModuleResponse(response.data, translate: translate);
     } on DioException catch (e) {
       throw _mapDioError(e);
     }
@@ -81,16 +87,18 @@ class ModuleService {
     return createBlock(moduleId, BlockType.card, card.toJson());
   }
 
-  Future<List<ContentBlock>> getCourseCards(String moduleId) async {
+  Future<List<ContentBlock>> getCourseCards(
+    String moduleId, {
+    bool translate = true,
+  }) async {
     try {
       final response = await apiClient.dio.get<List<dynamic>>(
         '/api/modules/$moduleId/course-cards',
       );
       final rawList = response.data ?? const [];
-      return rawList
-          .whereType<Map<String, dynamic>>()
-          .map(ContentBlock.fromJson)
-          .toList();
+      final maps = rawList.whereType<Map<String, dynamic>>().toList();
+      final effective = await _localizeBlocks(maps, translate);
+      return effective.map(ContentBlock.fromJson).toList();
     } on DioException catch (e) {
       throw _mapDioError(e);
     }
@@ -125,22 +133,61 @@ class ModuleService {
     }
   }
 
-  Future<CourseModule> publishModule(String moduleId) async {
+  Future<CourseModule> publishModule(
+    String moduleId, {
+    bool translate = false,
+  }) async {
     try {
       final response = await apiClient.dio.patch<Map<String, dynamic>>(
         '/api/modules/$moduleId/publish',
       );
-      return _parseModuleResponse(response.data);
+      return await _parseModuleResponse(response.data, translate: translate);
     } on DioException catch (e) {
       throw _mapDioError(e);
     }
   }
 
-  CourseModule _parseModuleResponse(Map<String, dynamic>? data) {
+  Future<List<Map<String, dynamic>>> _localizeBlocks(
+    List<Map<String, dynamic>> blocks,
+    bool translate,
+  ) async {
+    if (!translate || !LocaleController.instance.isEnglish) return blocks;
+    return ContentTranslatorService.instance.translateBlockList(
+      blocks,
+      targetLang: LocaleController.instance.locale.value,
+    );
+  }
+
+  Future<Map<String, dynamic>> _localizeModule(
+    Map<String, dynamic> data,
+    bool translate,
+  ) async {
+    if (!translate || !LocaleController.instance.isEnglish) return data;
+    final lang = LocaleController.instance.locale.value;
+    final copy =
+        await ContentTranslatorService.instance.translateModuleJson(
+      data,
+      targetLang: lang,
+    );
+    final rawBlocks = copy['blocks'];
+    if (rawBlocks is List) {
+      copy['blocks'] =
+          await ContentTranslatorService.instance.translateBlockList(
+        rawBlocks,
+        targetLang: lang,
+      );
+    }
+    return copy;
+  }
+
+  Future<CourseModule> _parseModuleResponse(
+    Map<String, dynamic>? data, {
+    bool translate = false,
+  }) async {
     if (data == null) {
       throw const ModuleServiceException('Respuesta inválida del servidor');
     }
-    return CourseModule.fromJson(data);
+    return CourseModule.fromJson(await _localizeModule(data, translate));
   }
 
   ModuleServiceException _mapDioError(DioException error) {

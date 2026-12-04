@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../core/locale_controller.dart';
 import '../../models/content_block.dart';
 
 class UnsupportedBlockWidget extends StatelessWidget {
@@ -26,7 +27,7 @@ class UnsupportedBlockWidget extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              'Bloque tipo "${block.type.displayLabel}" — Próximamente',
+              '${LocaleController.instance.strings.t('Bloque tipo')} "${block.type.displayLabel}" — ${LocaleController.instance.strings.t('Próximamente')}',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),

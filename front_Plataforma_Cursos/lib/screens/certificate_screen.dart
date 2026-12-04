@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
+import '../core/locale_controller.dart';
 import '../models/certificate_model.dart';
 import '../widgets/social_share_card_dialog.dart';
 
@@ -20,6 +21,22 @@ class CertificateScreen extends StatefulWidget {
 class _CertificateScreenState extends State<CertificateScreen> {
   bool _isGeneratingPdf = false;
 
+  @override
+  void initState() {
+    super.initState();
+    LocaleController.instance.locale.addListener(_onLocaleChanged);
+  }
+
+  @override
+  void dispose() {
+    LocaleController.instance.locale.removeListener(_onLocaleChanged);
+    super.dispose();
+  }
+
+  void _onLocaleChanged() {
+    if (mounted) setState(() {});
+  }
+
   String _formatDate(DateTime date) {
     final day = date.day.toString().padLeft(2, '0');
     final month = date.month.toString().padLeft(2, '0');
@@ -31,11 +48,12 @@ class _CertificateScreenState extends State<CertificateScreen> {
       ClipboardData(text: widget.certificate.certificateHash),
     );
     if (!mounted) return;
+    final strings = LocaleController.instance.strings;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        const SnackBar(
-          content: Text('Hash criptográfico copiado al portapapeles.'),
+        SnackBar(
+          content: Text(strings.t('Hash criptográfico copiado al portapapeles.')),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -47,6 +65,7 @@ class _CertificateScreenState extends State<CertificateScreen> {
 
     try {
       final cert = widget.certificate;
+      final strings = LocaleController.instance.strings;
       final doc = pw.Document();
 
       doc.addPage(
@@ -70,7 +89,7 @@ class _CertificateScreenState extends State<CertificateScreen> {
                   pw.Column(
                     children: [
                       pw.Text(
-                        'PLATAFORMA CURSOS',
+                        strings.t('PLATAFORMA CURSOS'),
                         style: pw.TextStyle(
                           fontSize: 13,
                           fontWeight: pw.FontWeight.bold,
@@ -80,7 +99,7 @@ class _CertificateScreenState extends State<CertificateScreen> {
                       ),
                       pw.SizedBox(height: 10),
                       pw.Text(
-                        'CERTIFICADO DE FINALIZACIÓN',
+                        strings.t('CERTIFICADO DE FINALIZACIÓN'),
                         style: pw.TextStyle(
                           fontSize: 26,
                           fontWeight: pw.FontWeight.bold,
@@ -92,7 +111,7 @@ class _CertificateScreenState extends State<CertificateScreen> {
                   pw.Column(
                     children: [
                       pw.Text(
-                        'Se otorga el presente certificado a:',
+                        strings.t('Se otorga el presente certificado a:'),
                         style: const pw.TextStyle(
                           fontSize: 13,
                           color: PdfColors.grey700,
@@ -109,7 +128,7 @@ class _CertificateScreenState extends State<CertificateScreen> {
                       ),
                       pw.SizedBox(height: 10),
                       pw.Text(
-                        'Por haber completado exitosamente el 100% del curso:',
+                        strings.t('Por haber completado exitosamente el 100% del curso:'),
                         style: const pw.TextStyle(
                           fontSize: 13,
                           color: PdfColors.grey700,
@@ -135,12 +154,12 @@ class _CertificateScreenState extends State<CertificateScreen> {
                           crossAxisAlignment: pw.CrossAxisAlignment.start,
                           children: [
                             pw.Text(
-                              'Fecha de emisión: ${_formatDate(cert.issuedAt)}',
+                              '${strings.t('Fecha de emisión:')} ${_formatDate(cert.issuedAt)}',
                               style: const pw.TextStyle(fontSize: 11),
                             ),
                             pw.SizedBox(height: 4),
                             pw.Text(
-                              'Registro: ${cert.networkStatus}',
+                              '${strings.t('Registro:')} ${cert.networkStatus}',
                               style: const pw.TextStyle(
                                 fontSize: 10,
                                 color: PdfColors.grey700,
@@ -148,7 +167,7 @@ class _CertificateScreenState extends State<CertificateScreen> {
                             ),
                             pw.SizedBox(height: 6),
                             pw.Text(
-                              'Hash SHA-256: ${cert.certificateHash}',
+                              '${strings.t('Hash SHA-256:')} ${cert.certificateHash}',
                               style: pw.TextStyle(
                                 fontSize: 9,
                                 font: pw.Font.courier(),
@@ -169,7 +188,7 @@ class _CertificateScreenState extends State<CertificateScreen> {
                           ),
                           pw.SizedBox(height: 4),
                           pw.Text(
-                            'Escanea para verificar',
+                            strings.t('Escanea para verificar'),
                             style: const pw.TextStyle(
                               fontSize: 8,
                               color: PdfColors.grey700,
@@ -205,7 +224,7 @@ class _CertificateScreenState extends State<CertificateScreen> {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: const Text('No se pudo generar o compartir el PDF.'),
+            content: Text(LocaleController.instance.strings.t('No se pudo generar o compartir el PDF.')),
             backgroundColor: Theme.of(context).colorScheme.error,
           ),
         );
@@ -221,10 +240,11 @@ class _CertificateScreenState extends State<CertificateScreen> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final cert = widget.certificate;
+    final strings = LocaleController.instance.strings;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Certificado Oficial'),
+        title: Text(strings.t('Certificado Oficial')),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -263,7 +283,7 @@ class _CertificateScreenState extends State<CertificateScreen> {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  'CERTIFICADO DE FINALIZACIÓN',
+                  strings.t('CERTIFICADO DE FINALIZACIÓN'),
                   textAlign: TextAlign.center,
                   style: theme.textTheme.titleMedium?.copyWith(
                     letterSpacing: 1.2,
@@ -273,7 +293,7 @@ class _CertificateScreenState extends State<CertificateScreen> {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'Otorgado a',
+                  strings.t('Otorgado a'),
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: colorScheme.onSurfaceVariant,
                   ),
@@ -288,7 +308,7 @@ class _CertificateScreenState extends State<CertificateScreen> {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'Por completar el 100% del curso',
+                  strings.t('Por completar el 100% del curso'),
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: colorScheme.onSurfaceVariant,
                   ),
@@ -305,7 +325,7 @@ class _CertificateScreenState extends State<CertificateScreen> {
                 const SizedBox(height: 12),
                 Chip(
                   avatar: const Icon(Icons.calendar_today, size: 16),
-                  label: Text('Emitido: ${_formatDate(cert.issuedAt)}'),
+                  label: Text('${strings.t('Emitido:')} ${_formatDate(cert.issuedAt)}'),
                 ),
                 const SizedBox(height: 16),
                 Container(
@@ -322,13 +342,13 @@ class _CertificateScreenState extends State<CertificateScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'Hash Criptográfico (SHA-256)',
+                            strings.t('Hash Criptográfico (SHA-256)'),
                             style: theme.textTheme.labelMedium?.copyWith(
                               fontWeight: FontWeight.bold,
                             ),
                           ),
                           IconButton(
-                            tooltip: 'Copiar hash',
+                            tooltip: strings.t('Copiar hash'),
                             visualDensity: VisualDensity.compact,
                             onPressed: _copyHash,
                             icon: const Icon(Icons.copy, size: 18),
@@ -368,22 +388,22 @@ class _CertificateScreenState extends State<CertificateScreen> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.picture_as_pdf),
-            label: const Text('Descargar / Compartir PDF'),
+            label: Text(strings.t('Descargar / Compartir PDF')),
           ),
           const SizedBox(height: 12),
           FilledButton.tonalIcon(
             onPressed: () => SocialShareCardDialog.show(
               context,
-              badgeTitle: '¡Curso Completado!',
+              badgeTitle: strings.t('¡Curso Completado!'),
               highlightText: cert.courseTitle,
-              subtitle: 'Certificado verificado SHA-256',
+              subtitle: strings.t('Certificado verificado SHA-256'),
               username: cert.studentName,
             ),
             style: FilledButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 16),
             ),
             icon: const Icon(Icons.share),
-            label: const Text('Compartir logro en redes'),
+            label: Text(strings.t('Compartir logro en redes')),
           ),
         ],
       ),

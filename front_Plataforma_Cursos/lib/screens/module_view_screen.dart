@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../core/locale_controller.dart';
 import '../models/block_type.dart';
 import '../models/content_block.dart';
 import '../models/course_module.dart';
@@ -50,6 +51,19 @@ class _ModuleViewScreenState extends State<ModuleViewScreen> {
   @override
   void initState() {
     super.initState();
+    LocaleController.instance.locale.addListener(_onLocaleChanged);
+    _loadModule();
+  }
+
+  @override
+  void dispose() {
+    LocaleController.instance.locale.removeListener(_onLocaleChanged);
+    super.dispose();
+  }
+
+  void _onLocaleChanged() {
+    if (!mounted) return;
+    setState(() {});
     _loadModule();
   }
 
@@ -198,10 +212,11 @@ class _ModuleViewScreenState extends State<ModuleViewScreen> {
       setState(() => _isSubmitting = false);
       final passed = result['passed'] != false;
       if (passed) {
+        final strings = LocaleController.instance.strings;
         await _showCelebrationDialog(
-          title: '¡Módulo completado!',
+          title: strings.t('¡Módulo completado!'),
           highlightText: module.title,
-          subtitle: 'Has completado este módulo exitosamente.',
+          subtitle: strings.t('Has completado este módulo exitosamente.'),
         );
       } else {
         Navigator.of(context).pop(true);
@@ -247,19 +262,21 @@ class _ModuleViewScreenState extends State<ModuleViewScreen> {
       setState(() => _isSubmitting = false);
 
       if (passed) {
+        final strings = LocaleController.instance.strings;
         await _showCelebrationDialog(
-          title: '¡Examen aprobado con $score%!',
+          title: '${strings.t('¡Examen aprobado con')} $score%!',
           highlightText: module.title,
-          subtitle: 'Superaste la nota mínima de $passingScore%.',
+          subtitle: '${strings.t('Superaste la nota mínima de')} $passingScore%.',
         );
       } else {
+        final strings = LocaleController.instance.strings;
         await showDialog<void>(
           context: context,
           barrierDismissible: false,
           builder: (dialogContext) => AlertDialog(
-            title: const Text('Examen no aprobado'),
+            title: Text(strings.t('Examen no aprobado')),
             content: Text(
-              'Obtuviste $score% (mínimo requerido: $passingScore%). Debes repetir todo el examen.',
+              '${strings.t('Obtuviste')} $score% (${strings.t('mínimo requerido')}: $passingScore%). ${strings.t('Debes repetir todo el examen.')}',
             ),
             actions: [
               FilledButton(
@@ -267,7 +284,7 @@ class _ModuleViewScreenState extends State<ModuleViewScreen> {
                   Navigator.pop(dialogContext);
                   _resetExamAttempt();
                 },
-                child: const Text('Reintentar examen completo'),
+                child: Text(strings.t('Reintentar examen completo')),
               ),
             ],
           ),
@@ -296,19 +313,20 @@ class _ModuleViewScreenState extends State<ModuleViewScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final strings = LocaleController.instance.strings;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(_module?.title ?? 'Módulo'),
+        title: Text(_module?.title ?? strings.t('Módulo')),
         actions: [
           if (_module != null && widget.canEdit)
             TextButton.icon(
               onPressed: _openEditor,
               icon: const Icon(Icons.edit_note),
-              label: const Text('Editar módulo'),
+              label: Text(strings.t('Editar módulo')),
             ),
           IconButton(
-            tooltip: 'Cerrar sesión',
+            tooltip: strings.t('Cerrar sesión'),
             onPressed: widget.onLogout,
             icon: const Icon(Icons.logout),
           ),
@@ -319,6 +337,7 @@ class _ModuleViewScreenState extends State<ModuleViewScreen> {
   }
 
   Widget _buildBody(ThemeData theme) {
+    final strings = LocaleController.instance.strings;
     if (_isLoading) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -337,7 +356,7 @@ class _ModuleViewScreenState extends State<ModuleViewScreen> {
               ),
               const SizedBox(height: 12),
               Text(
-                _errorMessage!,
+                strings.t(_errorMessage!),
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyLarge,
               ),
@@ -345,7 +364,7 @@ class _ModuleViewScreenState extends State<ModuleViewScreen> {
               FilledButton.icon(
                 onPressed: _loadModule,
                 icon: const Icon(Icons.refresh),
-                label: const Text('Reintentar'),
+                label: Text(strings.t('Reintentar')),
               ),
             ],
           ),
@@ -370,14 +389,14 @@ class _ModuleViewScreenState extends State<ModuleViewScreen> {
             ),
             const SizedBox(height: 16),
             Text(
-              'Aún no hay bloques publicados en este módulo.',
+              strings.t('Aún no hay bloques publicados en este módulo.'),
               textAlign: TextAlign.center,
               style: theme.textTheme.titleMedium,
             ),
             if (widget.canEdit) ...[
               const SizedBox(height: 8),
               Text(
-                'Usa "Editar módulo" para agregar y publicar contenido.',
+                strings.t('Usa "Editar módulo" para agregar y publicar contenido.'),
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
@@ -438,8 +457,7 @@ class _ModuleViewScreenState extends State<ModuleViewScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'Modo Examen — Responde todas las preguntas en un solo intento. '
-                            'Nota mínima para aprobar: $_effectivePassingScore%',
+                            '${strings.t('Modo Examen — Responde todas las preguntas en un solo intento. Nota mínima para aprobar: ')}$_effectivePassingScore%',
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: theme.colorScheme.onTertiaryContainer,
                               fontWeight: FontWeight.w600,
@@ -508,7 +526,7 @@ class _ModuleViewScreenState extends State<ModuleViewScreen> {
                                 ),
                               )
                             : const Icon(Icons.assignment_turned_in_outlined),
-                        label: const Text('Enviar y calificar examen'),
+                        label: Text(strings.t('Enviar y calificar examen')),
                       )
                     : FilledButton.icon(
                         onPressed:
@@ -525,7 +543,7 @@ class _ModuleViewScreenState extends State<ModuleViewScreen> {
                                 ),
                               )
                             : const Icon(Icons.check_circle_outline),
-                        label: const Text('Completar módulo y continuar'),
+                        label: Text(strings.t('Completar módulo y continuar')),
                       ),
               );
             },

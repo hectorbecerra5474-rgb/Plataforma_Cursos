@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import '../core/locale_controller.dart';
 import '../models/certificate_model.dart';
 import '../services/certificate_service.dart';
 
@@ -24,9 +25,20 @@ class _VerifyCertificateScreenState extends State<VerifyCertificateScreen> {
   String? _errorMessage;
 
   @override
+  void initState() {
+    super.initState();
+    LocaleController.instance.locale.addListener(_onLocaleChanged);
+  }
+
+  @override
   void dispose() {
+    LocaleController.instance.locale.removeListener(_onLocaleChanged);
     _hashController.dispose();
     super.dispose();
+  }
+
+  void _onLocaleChanged() {
+    if (mounted) setState(() {});
   }
 
   String _formatDate(DateTime date) {
@@ -77,16 +89,17 @@ class _VerifyCertificateScreenState extends State<VerifyCertificateScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final strings = LocaleController.instance.strings;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Verificar Certificado'),
+        title: Text(strings.t('Verificar Certificado')),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Text(
-            'Ingresa el hash criptográfico (0x...) de un certificado para validar su autenticidad en el registro.',
+            strings.t('Ingresa el hash criptográfico (0x...) de un certificado para validar su autenticidad en el registro.'),
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -104,18 +117,18 @@ class _VerifyCertificateScreenState extends State<VerifyCertificateScreen> {
                   enableSuggestions: false,
                   maxLines: 2,
                   decoration: InputDecoration(
-                    labelText: 'Hash del certificado (0x...)',
+                    labelText: strings.t('Hash del certificado (0x...)'),
                     hintText: '0x...',
                     border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
-                      tooltip: 'Pegar del portapapeles',
+                      tooltip: strings.t('Pegar del portapapeles'),
                       onPressed: _isVerifying ? null : _pasteFromClipboard,
                       icon: const Icon(Icons.paste),
                     ),
                   ),
                   validator: (v) {
                     if (v == null || v.trim().isEmpty) {
-                      return 'Ingresa el código hash del certificado';
+                      return strings.t('Ingresa el código hash del certificado');
                     }
                     return null;
                   },
@@ -133,7 +146,7 @@ class _VerifyCertificateScreenState extends State<VerifyCertificateScreen> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.verified_user_outlined),
-                  label: const Text('Verificar autenticidad'),
+                  label: Text(strings.t('Verificar autenticidad')),
                 ),
               ],
             ),
@@ -145,19 +158,19 @@ class _VerifyCertificateScreenState extends State<VerifyCertificateScreen> {
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Text(
-                  _errorMessage!,
+                  strings.t(_errorMessage!),
                   style: TextStyle(color: theme.colorScheme.onErrorContainer),
                 ),
               ),
             )
           else if (_result != null)
-            _buildResultCard(theme, _result!),
+            _buildResultCard(theme, strings, _result!),
         ],
       ),
     );
   }
 
-  Widget _buildResultCard(ThemeData theme, CertificateVerificationResult res) {
+  Widget _buildResultCard(ThemeData theme, AppStrings strings, CertificateVerificationResult res) {
     if (!res.verified) {
       return Card(
         color: theme.colorScheme.errorContainer.withValues(alpha: 0.6),
@@ -176,7 +189,7 @@ class _VerifyCertificateScreenState extends State<VerifyCertificateScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Certificado No Válido',
+                      strings.t('Certificado No Válido'),
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.bold,
                         color: theme.colorScheme.error,
@@ -184,8 +197,9 @@ class _VerifyCertificateScreenState extends State<VerifyCertificateScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      res.message ??
-                          'El código no corresponde a ningún certificado emitido.',
+                      res.message != null && res.message!.isNotEmpty
+                          ? strings.t(res.message!)
+                          : strings.t('El código no corresponde a ningún certificado emitido.'),
                     ),
                   ],
                 ),
@@ -213,7 +227,7 @@ class _VerifyCertificateScreenState extends State<VerifyCertificateScreen> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'Certificado Auténtico',
+                    strings.t('Certificado Auténtico'),
                     style: theme.textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: Colors.green.shade800,
@@ -224,26 +238,26 @@ class _VerifyCertificateScreenState extends State<VerifyCertificateScreen> {
             ),
             const Divider(height: 22),
             Text(
-              'Estudiante: @${res.studentName ?? ''}',
+              '${strings.t('Estudiante:')} @${res.studentName ?? ''}',
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w600,
               ),
             ),
             const SizedBox(height: 6),
             Text(
-              'Curso completado: ${res.courseTitle ?? ''}',
+              '${strings.t('Curso completado:')} ${res.courseTitle ?? ''}',
               style: theme.textTheme.bodyLarge,
             ),
             if (res.issuedAt != null) ...[
               const SizedBox(height: 6),
               Text(
-                'Fecha de emisión: ${_formatDate(res.issuedAt!)}',
+                '${strings.t('Fecha de emisión:')} ${_formatDate(res.issuedAt!)}',
                 style: theme.textTheme.bodyMedium,
               ),
             ],
             const SizedBox(height: 6),
             Text(
-              'Registro: ${res.registry ?? 'Neon Ledger (Ethereum-ready SHA-256)'}',
+              '${strings.t('Registro:')} ${res.registry ?? 'Neon Ledger (Ethereum-ready SHA-256)'}',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),

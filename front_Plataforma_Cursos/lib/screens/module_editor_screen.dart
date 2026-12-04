@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../core/locale_controller.dart';
 import '../models/block_type.dart';
 import '../models/card_block_content.dart';
 import '../models/content_block.dart';
@@ -32,7 +33,18 @@ class _ModuleEditorScreenState extends State<ModuleEditorScreen> {
   @override
   void initState() {
     super.initState();
+    LocaleController.instance.locale.addListener(_onLocaleChanged);
     _loadModule();
+  }
+
+  @override
+  void dispose() {
+    LocaleController.instance.locale.removeListener(_onLocaleChanged);
+    super.dispose();
+  }
+
+  void _onLocaleChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _loadModule() async {
@@ -45,6 +57,7 @@ class _ModuleEditorScreenState extends State<ModuleEditorScreen> {
       final module = await widget.moduleService.getModuleById(
         widget.moduleId,
         publishedOnly: false,
+        translate: false,
       );
       if (!mounted) return;
       setState(() {
@@ -84,13 +97,16 @@ class _ModuleEditorScreenState extends State<ModuleEditorScreen> {
     setState(() => _isPublishing = true);
 
     try {
-      final updated = await widget.moduleService.publishModule(widget.moduleId);
+      final updated = await widget.moduleService.publishModule(
+        widget.moduleId,
+        translate: false,
+      );
       if (!mounted) return;
       setState(() {
         _module = updated;
         _isPublishing = false;
       });
-      _showSnackBar('Módulo publicado correctamente.');
+      _showSnackBar(LocaleController.instance.strings.t('Módulo publicado correctamente.'));
     } on ModuleServiceException catch (e) {
       if (!mounted) return;
       setState(() => _isPublishing = false);
@@ -106,6 +122,7 @@ class _ModuleEditorScreenState extends State<ModuleEditorScreen> {
       showDragHandle: true,
       builder: (context) {
         final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+        final strings = LocaleController.instance.strings;
         return SafeArea(
           child: SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(16, 0, 16, bottomInset + 16),
@@ -114,7 +131,7 @@ class _ModuleEditorScreenState extends State<ModuleEditorScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Seleccionar tipo de bloque',
+                  strings.t('Seleccionar tipo de bloque'),
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
@@ -127,27 +144,27 @@ class _ModuleEditorScreenState extends State<ModuleEditorScreen> {
                   final IconData iconData;
                   switch (type) {
                     case BlockType.text:
-                      titleText = 'Texto (Markdown)';
+                      titleText = strings.t('Texto (Markdown)');
                       iconData = Icons.notes_rounded;
                       break;
                     case BlockType.card:
-                      titleText = 'Tarjeta (LaTeX / Código / Imagen)';
+                      titleText = strings.t('Tarjeta (LaTeX / Código / Imagen)');
                       iconData = Icons.style_outlined;
                       break;
                     case BlockType.multipleChoice:
-                      titleText = 'Opción Múltiple';
+                      titleText = strings.t('Opción Múltiple');
                       iconData = Icons.checklist_rounded;
                       break;
                     case BlockType.trueFalse:
-                      titleText = 'Verdadero / Falso';
+                      titleText = strings.t('Verdadero / Falso');
                       iconData = Icons.rule_rounded;
                       break;
                     case BlockType.matching:
-                      titleText = 'Ligar Pares';
+                      titleText = strings.t('Ligar Pares');
                       iconData = Icons.compare_arrows_rounded;
                       break;
                     case BlockType.video:
-                      titleText = 'Video (YouTube)';
+                      titleText = strings.t('Video (YouTube)');
                       iconData = Icons.play_circle_outline;
                       break;
                     case BlockType.build:
@@ -161,7 +178,7 @@ class _ModuleEditorScreenState extends State<ModuleEditorScreen> {
                     title: Text(titleText),
                     trailing: isEnabled
                         ? const Icon(Icons.chevron_right)
-                        : const Chip(label: Text('Próximamente')),
+                        : Chip(label: Text(strings.t('Próximamente'))),
                     enabled: isEnabled,
                     onTap: isEnabled ? () => Navigator.pop(context, type) : null,
                   );
@@ -290,10 +307,13 @@ class _ModuleEditorScreenState extends State<ModuleEditorScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final strings = LocaleController.instance.strings;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(_module != null ? 'Editar: ${_module!.title}' : 'Edición Módulo'),
+        title: Text(_module != null
+            ? '${strings.t('Editar:')} ${_module!.title}'
+            : strings.t('Edición Módulo')),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),
@@ -308,7 +328,7 @@ class _ModuleEditorScreenState extends State<ModuleEditorScreen> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.publish_rounded),
-              label: const Text('Publicar módulo'),
+              label: Text(strings.t('Publicar módulo')),
             ),
           ),
         ],
@@ -318,13 +338,14 @@ class _ModuleEditorScreenState extends State<ModuleEditorScreen> {
           : FloatingActionButton.extended(
               onPressed: _openAddBlockSelector,
               icon: const Icon(Icons.add),
-              label: const Text('Agregar bloque'),
+              label: Text(strings.t('Agregar bloque')),
             ),
       body: _buildBody(theme),
     );
   }
 
   Widget _buildBody(ThemeData theme) {
+    final strings = LocaleController.instance.strings;
     if (_isLoading) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -336,11 +357,11 @@ class _ModuleEditorScreenState extends State<ModuleEditorScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(_errorMessage!, textAlign: TextAlign.center),
+              Text(strings.t(_errorMessage!), textAlign: TextAlign.center),
               const SizedBox(height: 12),
               FilledButton(
                 onPressed: _loadModule,
-                child: const Text('Reintentar'),
+                child: Text(strings.t('Reintentar')),
               ),
             ],
           ),
@@ -355,7 +376,7 @@ class _ModuleEditorScreenState extends State<ModuleEditorScreen> {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
-            'Este módulo no tiene bloques aún.\nPulsa "+ Agregar bloque" para crear el primero.',
+            strings.t('Este módulo no tiene bloques aún.\nPulsa "+ Agregar bloque" para crear el primero.'),
             textAlign: TextAlign.center,
             style: theme.textTheme.bodyLarge,
           ),
@@ -408,7 +429,7 @@ class _ModuleEditorScreenState extends State<ModuleEditorScreen> {
                       ),
                       if (block.type != BlockType.build)
                         IconButton(
-                          tooltip: 'Editar bloque',
+                          tooltip: strings.t('Editar bloque'),
                           visualDensity: VisualDensity.compact,
                           constraints: const BoxConstraints(
                             minWidth: 36,
@@ -418,7 +439,7 @@ class _ModuleEditorScreenState extends State<ModuleEditorScreen> {
                           icon: const Icon(Icons.edit),
                         ),
                       IconButton(
-                        tooltip: 'Eliminar bloque',
+                        tooltip: strings.t('Eliminar bloque'),
                         visualDensity: VisualDensity.compact,
                         constraints: const BoxConstraints(
                           minWidth: 36,
@@ -451,6 +472,7 @@ class _StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = LocaleController.instance.strings;
     final backgroundColor = isPublished
         ? Colors.green.withValues(alpha: 0.15)
         : Colors.amber.withValues(alpha: 0.2);
@@ -459,7 +481,7 @@ class _StatusChip extends StatelessWidget {
 
     return Chip(
       label: Text(
-        isPublished ? 'Publicado' : 'Borrador',
+        strings.t(isPublished ? 'Publicado' : 'Borrador'),
         style: TextStyle(
           color: foregroundColor,
           fontWeight: FontWeight.w600,
@@ -556,6 +578,7 @@ class _TextBlockEditorSheetState extends State<_TextBlockEditorSheet> {
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final isEditing = widget.existingBlock != null;
+    final strings = LocaleController.instance.strings;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, bottomInset + 20),
@@ -567,23 +590,23 @@ class _TextBlockEditorSheetState extends State<_TextBlockEditorSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                isEditing ? 'Editar bloque de texto' : 'Nuevo bloque de texto',
+                strings.t(isEditing ? 'Editar bloque de texto' : 'Nuevo bloque de texto'),
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
               ),
               const SizedBox(height: 12),
               SegmentedButton<_EditorTab>(
-                segments: const [
+                segments: [
                   ButtonSegment<_EditorTab>(
                     value: _EditorTab.write,
                     icon: Icon(Icons.edit_outlined),
-                    label: Text('Escribir'),
+                    label: Text(strings.t('Escribir')),
                   ),
                   ButtonSegment<_EditorTab>(
                     value: _EditorTab.preview,
                     icon: Icon(Icons.visibility_outlined),
-                    label: Text('Vista previa'),
+                    label: Text(strings.t('Vista previa')),
                   ),
                 ],
                 selected: {_tab},
@@ -599,15 +622,15 @@ class _TextBlockEditorSheetState extends State<_TextBlockEditorSheet> {
                   maxLines: null,
                   minLines: 6,
                   keyboardType: TextInputType.multiline,
-                  decoration: const InputDecoration(
-                    labelText: 'Contenido Markdown',
+                  decoration: InputDecoration(
+                    labelText: strings.t('Contenido Markdown'),
                     hintText: '# Título\n\nEscribe el contenido aquí...',
                     alignLabelWithHint: true,
-                    border: OutlineInputBorder(),
+                    border: const OutlineInputBorder(),
                   ),
                   validator: (value) {
                     if (value == null || value.trim().isEmpty) {
-                      return 'El contenido Markdown no puede estar vacío';
+                      return strings.t('El contenido Markdown no puede estar vacío');
                     }
                     return null;
                   },
@@ -624,7 +647,7 @@ class _TextBlockEditorSheetState extends State<_TextBlockEditorSheet> {
                   ),
                   child: _markdownController.text.trim().isEmpty
                       ? Text(
-                          'Nada que previsualizar aún.',
+                          strings.t('Nada que previsualizar aún.'),
                           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                                 color: Theme.of(context)
                                     .colorScheme
@@ -645,7 +668,7 @@ class _TextBlockEditorSheetState extends State<_TextBlockEditorSheet> {
                         height: 20,
                         child: CircularProgressIndicator(strokeWidth: 2.5),
                       )
-                    : const Text('Guardar'),
+                    : Text(strings.t('Guardar')),
               ),
             ],
           ),
@@ -776,7 +799,7 @@ class _CardBlockEditorSheetState extends State<_CardBlockEditorSheet> {
       case CardResourceKind.image:
         return 'https://ejemplo.com/imagen.png';
       case CardResourceKind.text:
-        return 'Texto corto o símbolo literal';
+        return LocaleController.instance.strings.t('Texto corto o símbolo literal');
     }
   }
 
@@ -784,6 +807,7 @@ class _CardBlockEditorSheetState extends State<_CardBlockEditorSheet> {
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final isEditing = widget.existingBlock != null;
+    final strings = LocaleController.instance.strings;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, bottomInset + 20),
@@ -795,23 +819,23 @@ class _CardBlockEditorSheetState extends State<_CardBlockEditorSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                isEditing ? 'Editar tarjeta' : 'Nueva tarjeta',
+                strings.t(isEditing ? 'Editar tarjeta' : 'Nueva tarjeta'),
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
               ),
               const SizedBox(height: 12),
               SegmentedButton<_EditorTab>(
-                segments: const [
+                segments: [
                   ButtonSegment<_EditorTab>(
                     value: _EditorTab.write,
                     icon: Icon(Icons.edit_outlined),
-                    label: Text('Escribir'),
+                    label: Text(strings.t('Escribir')),
                   ),
                   ButtonSegment<_EditorTab>(
                     value: _EditorTab.preview,
                     icon: Icon(Icons.visibility_outlined),
-                    label: Text('Vista previa'),
+                    label: Text(strings.t('Vista previa')),
                   ),
                 ],
                 selected: {_tab},
@@ -824,14 +848,14 @@ class _CardBlockEditorSheetState extends State<_CardBlockEditorSheet> {
                 TextFormField(
                   controller: _titleController,
                   enabled: !_isSaving,
-                  decoration: const InputDecoration(
-                    labelText: 'Título *',
-                    hintText: 'Ej. Cuantificador universal',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: strings.t('Título *'),
+                    hintText: strings.t('Ej. Cuantificador universal'),
+                    border: const OutlineInputBorder(),
                   ),
                   validator: (value) {
                     if (value == null || value.trim().isEmpty) {
-                      return 'El título es obligatorio';
+                      return strings.t('El título es obligatorio');
                     }
                     return null;
                   },
@@ -840,18 +864,18 @@ class _CardBlockEditorSheetState extends State<_CardBlockEditorSheet> {
                 TextFormField(
                   controller: _tagController,
                   enabled: !_isSaving,
-                  decoration: const InputDecoration(
-                    labelText: 'Etiqueta (opcional)',
+                  decoration: InputDecoration(
+                    labelText: strings.t('Etiqueta (opcional)'),
                     hintText: 'Ej. #definicion',
-                    border: OutlineInputBorder(),
+                    border: const OutlineInputBorder(),
                   ),
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<CardResourceKind>(
                   initialValue: _resourceKind,
-                  decoration: const InputDecoration(
-                    labelText: 'Tipo de recurso *',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: strings.t('Tipo de recurso *'),
+                    border: const OutlineInputBorder(),
                   ),
                   items: CardResourceKind.values
                       .map(
@@ -874,10 +898,10 @@ class _CardBlockEditorSheetState extends State<_CardBlockEditorSheet> {
                   TextFormField(
                     controller: _languageController,
                     enabled: !_isSaving,
-                    decoration: const InputDecoration(
-                      labelText: 'Lenguaje (opcional)',
+                    decoration: InputDecoration(
+                      labelText: strings.t('Lenguaje (opcional)'),
                       hintText: 'Ej. python, lean, dart',
-                      border: OutlineInputBorder(),
+                      border: const OutlineInputBorder(),
                     ),
                   ),
                 ],
@@ -888,14 +912,14 @@ class _CardBlockEditorSheetState extends State<_CardBlockEditorSheet> {
                   maxLines: _resourceKind == CardResourceKind.image ? 2 : 4,
                   minLines: _resourceKind == CardResourceKind.image ? 1 : 2,
                   decoration: InputDecoration(
-                    labelText: 'Contenido del recurso (${_resourceKind.displayLabel}) *',
+                    labelText: '${strings.t('Contenido del recurso')} (${_resourceKind.displayLabel}) *',
                     hintText: _valueHint,
                     alignLabelWithHint: true,
                     border: const OutlineInputBorder(),
                   ),
                   validator: (value) {
                     if (value == null || value.trim().isEmpty) {
-                      return 'El contenido del recurso es obligatorio';
+                      return strings.t('El contenido del recurso es obligatorio');
                     }
                     return null;
                   },
@@ -906,11 +930,11 @@ class _CardBlockEditorSheetState extends State<_CardBlockEditorSheet> {
                   enabled: !_isSaving,
                   maxLines: 3,
                   minLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: 'Descripción (opcional)',
-                    hintText: 'Explica el concepto o fórmula brevemente',
+                  decoration: InputDecoration(
+                    labelText: strings.t('Descripción (opcional)'),
+                    hintText: strings.t('Explica el concepto o fórmula brevemente'),
                     alignLabelWithHint: true,
-                    border: OutlineInputBorder(),
+                    border: const OutlineInputBorder(),
                   ),
                 ),
               ] else
@@ -927,7 +951,7 @@ class _CardBlockEditorSheetState extends State<_CardBlockEditorSheet> {
                         height: 20,
                         child: CircularProgressIndicator(strokeWidth: 2.5),
                       )
-                    : const Text('Guardar'),
+                    : Text(strings.t('Guardar')),
               ),
             ],
           ),

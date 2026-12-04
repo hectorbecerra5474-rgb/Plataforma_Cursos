@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../core/locale_controller.dart';
 import '../../models/card_block_content.dart';
 import '../../models/matching_block_content.dart';
 
@@ -246,7 +247,7 @@ class _MatchingBlockWidgetState extends State<MatchingBlockWidget>
           if (widget.examMode && !submitted) ...[
             const SizedBox(height: 4),
             Text(
-              'Conecta cada elemento (${_examPairs.length}/${widget.content.pairs.length})',
+              '${LocaleController.instance.strings.t('Conecta cada elemento')} (${_examPairs.length}/${widget.content.pairs.length})',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,
               ),
@@ -348,7 +349,7 @@ class _MatchingBlockWidgetState extends State<MatchingBlockWidget>
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      '¡Todos los pares conectados!',
+                      LocaleController.instance.strings.t('¡Todos los pares conectados!'),
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: Colors.green.shade900,
                         fontWeight: FontWeight.w600,
@@ -358,7 +359,7 @@ class _MatchingBlockWidgetState extends State<MatchingBlockWidget>
                   TextButton.icon(
                     onPressed: _resetGame,
                     icon: const Icon(Icons.refresh),
-                    label: const Text('Reiniciar'),
+                    label: Text(LocaleController.instance.strings.t('Reiniciar')),
                   ),
                 ],
               ),

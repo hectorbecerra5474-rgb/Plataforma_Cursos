@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../core/locale_controller.dart';
 import '../models/course_summary.dart';
 import '../services/auth_service.dart';
 import '../services/course_service.dart';
@@ -33,13 +34,21 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
   @override
   void initState() {
     super.initState();
+    LocaleController.instance.locale.addListener(_onLocaleChanged);
     _loadCourses();
   }
 
   @override
   void dispose() {
+    LocaleController.instance.locale.removeListener(_onLocaleChanged);
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _onLocaleChanged() {
+    if (!mounted) return;
+    setState(() {});
+    _loadCourses();
   }
 
   Future<void> _loadCourses() async {
@@ -107,8 +116,9 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
       builder: (dialogContext) {
         return StatefulBuilder(
           builder: (context, setDialogState) {
+            final strings = LocaleController.instance.strings;
             return AlertDialog(
-              title: const Text('Nuevo curso'),
+              title: Text(strings.t('Nuevo curso')),
               content: SingleChildScrollView(
                 child: Form(
                   key: formKey,
@@ -118,13 +128,13 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
                       TextFormField(
                         controller: titleController,
                         enabled: !isCreating,
-                        decoration: const InputDecoration(
-                          labelText: 'Título del curso *',
-                          hintText: 'Ej. Lógica Proposicional',
-                          border: OutlineInputBorder(),
+                        decoration: InputDecoration(
+                          labelText: strings.t('Título del curso *'),
+                          hintText: strings.t('Ej. Lógica Proposicional'),
+                          border: const OutlineInputBorder(),
                         ),
                         validator: (v) => (v == null || v.trim().isEmpty)
-                            ? 'El título es obligatorio'
+                            ? strings.t('El título es obligatorio')
                             : null,
                       ),
                       const SizedBox(height: 12),
@@ -132,9 +142,9 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
                         controller: descController,
                         enabled: !isCreating,
                         maxLines: 3,
-                        decoration: const InputDecoration(
-                          labelText: 'Descripción inicial (opcional)',
-                          border: OutlineInputBorder(),
+                        decoration: InputDecoration(
+                          labelText: strings.t('Descripción inicial (opcional)'),
+                          border: const OutlineInputBorder(),
                         ),
                       ),
                     ],
@@ -145,7 +155,7 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
                 TextButton(
                   onPressed:
                       isCreating ? null : () => Navigator.pop(dialogContext),
-                  child: const Text('Cancelar'),
+                  child: Text(strings.t('Cancelar')),
                 ),
                 FilledButton(
                   onPressed: isCreating
@@ -202,26 +212,36 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Scaffold(
-      appBar: AppBar(
-        title: _isSearching
-            ? TextField(
+  Widget _buildToolbar(AppStrings strings) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: Row(
+        children: [
+          if (_isSearching)
+            Expanded(
+              child: TextField(
                 controller: _searchController,
                 autofocus: true,
-                decoration: const InputDecoration(
-                  hintText: 'Buscar cursos por título...',
+                decoration: InputDecoration(
+                  hintText: strings.t('Buscar cursos por título...'),
                   border: InputBorder.none,
                 ),
                 onChanged: (_) => setState(() {}),
-              )
-            : const Text('Explorar Cursos'),
-        actions: [
+              ),
+            )
+          else
+            Expanded(
+              child: Text(
+                strings.t('Explorar Cursos'),
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+              ),
+            ),
           IconButton(
-            tooltip: _isSearching ? 'Cerrar búsqueda' : 'Buscar curso',
+            tooltip: _isSearching
+                ? strings.t('Cerrar búsqueda')
+                : strings.t('Buscar curso'),
             onPressed: () {
               setState(() {
                 _isSearching = !_isSearching;
@@ -233,22 +253,37 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
             icon: Icon(_isSearching ? Icons.close : Icons.search),
           ),
           IconButton(
-            tooltip: 'Cerrar sesión',
+            tooltip: strings.t('Cerrar sesión'),
             onPressed: widget.onLogout,
             icon: const Icon(Icons.logout),
           ),
         ],
       ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final strings = LocaleController.instance.strings;
+
+    return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _openCreateCourseDialog,
         icon: const Icon(Icons.add),
-        label: const Text('Nuevo curso'),
+        label: Text(strings.t('Nuevo curso')),
       ),
-      body: _buildBody(theme),
+      body: Column(
+        children: [
+          _buildToolbar(strings),
+          Expanded(child: _buildBody(theme)),
+        ],
+      ),
     );
   }
 
   Widget _buildBody(ThemeData theme) {
+    final strings = LocaleController.instance.strings;
     if (_isLoading) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -271,7 +306,7 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
               FilledButton.icon(
                 onPressed: _loadCourses,
                 icon: const Icon(Icons.refresh),
-                label: const Text('Reintentar'),
+                  label: Text(strings.t('Reintentar')),
               ),
             ],
           ),
@@ -294,10 +329,10 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
               color: theme.colorScheme.onSurfaceVariant,
             ),
             const SizedBox(height: 12),
-            Text(
-              _searchController.text.trim().isNotEmpty
-                  ? 'No se encontraron cursos con ese título.'
-                  : 'Aún no hay cursos disponibles.',
+              Text(
+                strings.t(_searchController.text.trim().isNotEmpty
+                    ? 'No se encontraron cursos con ese título.'
+                    : 'Aún no hay cursos disponibles.'),
               textAlign: TextAlign.center,
               style: theme.textTheme.titleMedium,
             ),
@@ -350,11 +385,13 @@ class _CourseCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final strings = LocaleController.instance.strings;
     final colorScheme = theme.colorScheme;
     final hasBanner =
         course.bannerUrl != null && course.bannerUrl!.trim().isNotEmpty;
-    final priceText =
-        course.price <= 0 ? 'Gratis' : '\$${course.price.toStringAsFixed(2)}';
+    final priceText = course.price <= 0
+        ? strings.t('Gratis')
+        : '\$${course.price.toStringAsFixed(2)}';
 
     return Card(
       elevation: 1,
@@ -391,7 +428,7 @@ class _CourseCard extends StatelessWidget {
                       if (!course.isPublished)
                         Chip(
                           label: Text(
-                            'Borrador',
+                            strings.t('Borrador'),
                             style: TextStyle(
                               color: Colors.amber.shade900,
                               fontWeight: FontWeight.w600,
@@ -445,7 +482,7 @@ class _CourseCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    '${course.completedModules} / ${course.totalModules} módulos',
+                    '${course.completedModules} / ${course.totalModules} ${strings.t('módulos')}',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                       fontWeight: FontWeight.w500,

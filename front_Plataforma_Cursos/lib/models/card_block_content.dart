@@ -1,3 +1,5 @@
+import '../core/locale_controller.dart';
+
 enum CardResourceKind {
   latex,
   code,
@@ -32,15 +34,16 @@ enum CardResourceKind {
   }
 
   String get displayLabel {
+    final t = LocaleController.instance.strings.t;
     switch (this) {
       case CardResourceKind.latex:
-        return 'LaTeX';
+        return t('LaTeX');
       case CardResourceKind.code:
-        return 'Código';
+        return t('Código');
       case CardResourceKind.image:
-        return 'Imagen';
+        return t('Imagen');
       case CardResourceKind.text:
-        return 'Texto';
+        return t('Texto');
     }
   }
 }

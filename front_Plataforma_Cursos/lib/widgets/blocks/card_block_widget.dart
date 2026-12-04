@@ -1,5 +1,6 @@
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../core/locale_controller.dart';
 import '../../models/card_block_content.dart';
 
 class CardBlockWidget extends StatelessWidget {
@@ -40,7 +41,9 @@ class CardBlockWidget extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
-                card.title.isEmpty ? 'Tarjeta sin título' : card.title,
+                card.title.isEmpty
+                    ? LocaleController.instance.strings.t('Tarjeta sin título')
+                    : card.title,
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.bold,
                   color: colorScheme.onSurface,
@@ -193,7 +196,7 @@ class CardBlockWidget extends StatelessWidget {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'No se pudo cargar la imagen',
+                        LocaleController.instance.strings.t('No se pudo cargar la imagen'),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colorScheme.error,
                         ),

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../core/locale_controller.dart';
 import '../../models/true_false_block_content.dart';
 
 class TrueFalseBlockWidget extends StatefulWidget {
@@ -103,7 +104,7 @@ class _TrueFalseBlockWidgetState extends State<TrueFalseBlockWidget>
             children: [
               Expanded(
                 child: _OptionButton(
-                  label: 'Verdadero',
+                  label: LocaleController.instance.strings.t('Verdadero'),
                   icon: Icons.check_circle_outline,
                   value: true,
                   selectedAnswer: _selectedAnswer,
@@ -116,7 +117,7 @@ class _TrueFalseBlockWidgetState extends State<TrueFalseBlockWidget>
               const SizedBox(width: 12),
               Expanded(
                 child: _OptionButton(
-                  label: 'Falso',
+                  label: LocaleController.instance.strings.t('Falso'),
                   icon: Icons.highlight_off,
                   value: false,
                   selectedAnswer: _selectedAnswer,
@@ -164,7 +165,7 @@ class _TrueFalseBlockWidgetState extends State<TrueFalseBlockWidget>
               child: OutlinedButton.icon(
                 onPressed: _retry,
                 icon: const Icon(Icons.refresh),
-                label: const Text('Reintentar'),
+                label: Text(LocaleController.instance.strings.t('Reintentar')),
               ),
             ),
           ],

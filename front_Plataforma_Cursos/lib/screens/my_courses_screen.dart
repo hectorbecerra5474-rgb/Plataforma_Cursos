@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../core/locale_controller.dart';
 import '../models/course_summary.dart';
 import '../services/auth_service.dart';
 import '../services/course_service.dart';
@@ -37,6 +38,19 @@ class _MyCoursesScreenState extends State<MyCoursesScreen> {
   @override
   void initState() {
     super.initState();
+    LocaleController.instance.locale.addListener(_onLocaleChanged);
+    _loadCourses();
+  }
+
+  @override
+  void dispose() {
+    LocaleController.instance.locale.removeListener(_onLocaleChanged);
+    super.dispose();
+  }
+
+  void _onLocaleChanged() {
+    if (!mounted) return;
+    setState(() {});
     _loadCourses();
   }
 
@@ -99,22 +113,20 @@ class _MyCoursesScreenState extends State<MyCoursesScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final strings = LocaleController.instance.strings;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Mis Cursos'),
-      ),
       body: Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: SegmentedButton<_MyCoursesFilter>(
               showSelectedIcon: false,
-              segments: const [
+              segments: [
                 ButtonSegment<_MyCoursesFilter>(
                   value: _MyCoursesFilter.active,
                   label: Text(
-                    'Activos',
+                    strings.t('Activos'),
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 12),
@@ -123,7 +135,7 @@ class _MyCoursesScreenState extends State<MyCoursesScreen> {
                 ButtonSegment<_MyCoursesFilter>(
                   value: _MyCoursesFilter.completed,
                   label: Text(
-                    'Completados',
+                    strings.t('Completados'),
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 12),
@@ -132,7 +144,7 @@ class _MyCoursesScreenState extends State<MyCoursesScreen> {
                 ButtonSegment<_MyCoursesFilter>(
                   value: _MyCoursesFilter.acquired,
                   label: Text(
-                    'Adquiridos',
+                    strings.t('Adquiridos'),
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 12),
@@ -150,6 +162,7 @@ class _MyCoursesScreenState extends State<MyCoursesScreen> {
   }
 
   Widget _buildBody(ThemeData theme) {
+    final strings = LocaleController.instance.strings;
     if (_isLoading) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -165,7 +178,7 @@ class _MyCoursesScreenState extends State<MyCoursesScreen> {
               const SizedBox(height: 12),
               FilledButton(
                 onPressed: _loadCourses,
-                child: const Text('Reintentar'),
+                child: Text(strings.t('Reintentar')),
               ),
             ],
           ),
@@ -188,8 +201,8 @@ class _MyCoursesScreenState extends State<MyCoursesScreen> {
               color: theme.colorScheme.onSurfaceVariant,
             ),
             const SizedBox(height: 12),
-            Text(
-              'No hay cursos en esta categoría.',
+              Text(
+                strings.t('No hay cursos en esta categoría.'),
               textAlign: TextAlign.center,
               style: theme.textTheme.titleMedium,
             ),
@@ -233,7 +246,7 @@ class _MyCoursesScreenState extends State<MyCoursesScreen> {
                         if (course.isCompleted)
                           Chip(
                             label: Text(
-                              'Completado',
+                              strings.t('Completado'),
                               style: TextStyle(
                                 fontSize: 11,
                                 color: Colors.green.shade800,
@@ -248,9 +261,9 @@ class _MyCoursesScreenState extends State<MyCoursesScreen> {
                                 MaterialTapTargetSize.shrinkWrap,
                           )
                         else if (course.isPaid)
-                          const Chip(
+                          Chip(
                             label: Text(
-                              'Adquirido',
+                              strings.t('Adquirido'),
                               style: TextStyle(fontSize: 11),
                             ),
                             visualDensity: VisualDensity.compact,
@@ -267,7 +280,7 @@ class _MyCoursesScreenState extends State<MyCoursesScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      '${course.completedModules} / ${course.totalModules} módulos',
+                      '${course.completedModules} / ${course.totalModules} ${strings.t('módulos')}',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),

@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import '../core/locale_controller.dart';
 
 class SocialShareCardDialog extends StatefulWidget {
   final String badgeTitle;
@@ -45,6 +46,22 @@ class _SocialShareCardDialogState extends State<SocialShareCardDialog> {
   final GlobalKey _boundaryKey = GlobalKey();
   bool _isSharing = false;
 
+  @override
+  void initState() {
+    super.initState();
+    LocaleController.instance.locale.addListener(_onLocaleChanged);
+  }
+
+  @override
+  void dispose() {
+    LocaleController.instance.locale.removeListener(_onLocaleChanged);
+    super.dispose();
+  }
+
+  void _onLocaleChanged() {
+    if (mounted) setState(() {});
+  }
+
   Future<void> _shareAsPng() async {
     if (_isSharing) return;
     setState(() => _isSharing = true);
@@ -72,7 +89,7 @@ class _SocialShareCardDialogState extends State<SocialShareCardDialog> {
         ShareParams(
           files: [XFile(file.path)],
           text:
-              '¡${widget.badgeTitle}! ${widget.highlightText} — @${widget.username} en Plataforma Cursos',
+              '¡${widget.badgeTitle}! ${widget.highlightText} — @${widget.username} ${LocaleController.instance.strings.t('en Plataforma Cursos')}',
         ),
       );
     } catch (_) {
@@ -81,7 +98,7 @@ class _SocialShareCardDialogState extends State<SocialShareCardDialog> {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: const Text('No se pudo compartir la imagen.'),
+            content: Text(LocaleController.instance.strings.t('No se pudo compartir la imagen.')),
             backgroundColor: Theme.of(context).colorScheme.error,
           ),
         );
@@ -138,7 +155,7 @@ class _SocialShareCardDialogState extends State<SocialShareCardDialog> {
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Text(
-                            'PLATAFORMA CURSOS',
+                            LocaleController.instance.strings.t('PLATAFORMA CURSOS'),
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: Colors.white,
                               fontWeight: FontWeight.bold,
@@ -219,12 +236,12 @@ class _SocialShareCardDialogState extends State<SocialShareCardDialog> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.share),
-                label: const Text('Compartir imagen en redes'),
+                label: Text(LocaleController.instance.strings.t('Compartir imagen en redes')),
               ),
               const SizedBox(height: 8),
               TextButton(
                 onPressed: _isSharing ? null : () => Navigator.pop(context),
-                child: const Text('Cerrar'),
+                child: Text(LocaleController.instance.strings.t('Cerrar')),
               ),
             ],
           ),

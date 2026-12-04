@@ -1,5 +1,6 @@
 import 'package:flutter_stripe/flutter_stripe.dart' hide Card;
 import 'package:material_ui/material_ui.dart';
+import '../core/locale_controller.dart';
 import '../models/course_detail.dart';
 import '../models/course_module.dart';
 import '../services/auth_service.dart';
@@ -49,6 +50,19 @@ class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
   @override
   void initState() {
     super.initState();
+    LocaleController.instance.locale.addListener(_onLocaleChanged);
+    _loadSyllabus();
+  }
+
+  @override
+  void dispose() {
+    LocaleController.instance.locale.removeListener(_onLocaleChanged);
+    super.dispose();
+  }
+
+  void _onLocaleChanged() {
+    if (!mounted) return;
+    setState(() {});
     _loadSyllabus();
   }
 
@@ -323,8 +337,9 @@ class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
       builder: (dialogContext) {
         return StatefulBuilder(
           builder: (context, setDialogState) {
+            final strings = LocaleController.instance.strings;
             return AlertDialog(
-              title: Text(isExam ? 'Nuevo Examen' : 'Nuevo Módulo'),
+              title: Text(strings.t(isExam ? 'Nuevo Examen' : 'Nuevo Módulo')),
               content: SingleChildScrollView(
                 child: Form(
                   key: formKey,
@@ -336,25 +351,21 @@ class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
                         controller: titleController,
                         enabled: !isCreating,
                         decoration: InputDecoration(
-                          labelText: isExam
-                              ? 'Título del examen *'
-                              : 'Título del módulo *',
-                          hintText: isExam
-                              ? 'Ej. Evaluación Parcial 1'
-                              : 'Ej. Módulo 2: Cuantificadores',
+                          labelText: strings.t(isExam ? 'Título del examen *' : 'Título del módulo *'),
+                          hintText: strings.t(isExam ? 'Ej. Evaluación Parcial 1' : 'Ej. Módulo 2: Cuantificadores'),
                           border: const OutlineInputBorder(),
                         ),
                         validator: (v) => (v == null || v.trim().isEmpty)
-                            ? 'El título es obligatorio'
+                            ? strings.t('El título es obligatorio')
                             : null,
                       ),
                       if (isExam) ...[
                         const SizedBox(height: 14),
                         DropdownButtonFormField<int>(
                           initialValue: passingScore,
-                          decoration: const InputDecoration(
-                            labelText: 'Nota mínima de aprobación',
-                            border: OutlineInputBorder(),
+                          decoration: InputDecoration(
+                            labelText: strings.t('Nota mínima de aprobación'),
+                            border: const OutlineInputBorder(),
                           ),
                           items: const [
                             DropdownMenuItem(value: 60, child: Text('60%')),
@@ -380,7 +391,7 @@ class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
                 TextButton(
                   onPressed:
                       isCreating ? null : () => Navigator.pop(dialogContext),
-                  child: const Text('Cancelar'),
+                  child: Text(strings.t('Cancelar')),
                 ),
                 FilledButton(
                   onPressed: isCreating
@@ -414,7 +425,7 @@ class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
                           height: 18,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Text('Crear'),
+                      : Text(strings.t('Crear')),
                 ),
               ],
             );
@@ -433,15 +444,16 @@ class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final strings = LocaleController.instance.strings;
     final isAuthor = _isAuthor;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(_course?.title ?? 'Temario del curso'),
+        title: Text(_course?.title ?? strings.t('Temario del curso')),
         actions: [
           if (isAuthor) ...[
             FilterChip(
-              label: const Text('Modo Editor'),
+              label: Text(strings.t('Modo Editor')),
               selected: _isEditorMode,
               onSelected: (val) => setState(() => _isEditorMode = val),
             ),
@@ -455,13 +467,14 @@ class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
               : FloatingActionButton.extended(
                   onPressed: _isMutating ? null : _openAddMenu,
                   icon: const Icon(Icons.add),
-                  label: const Text('Agregar'),
+                  label: Text(strings.t('Agregar')),
                 ),
       body: _buildBody(theme),
     );
   }
 
   Widget _buildBody(ThemeData theme) {
+    final strings = LocaleController.instance.strings;
     if (_isLoading) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -480,7 +493,7 @@ class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
               const SizedBox(height: 12),
               FilledButton(
                 onPressed: _loadSyllabus,
-                child: const Text('Reintentar'),
+                child: Text(strings.t('Reintentar')),
               ),
             ],
           ),
@@ -520,7 +533,7 @@ class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    '$regularCount módulos • $examCount exámenes',
+                    '$regularCount ${strings.t('módulos')} • $examCount ${strings.t('exámenes')}',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -530,7 +543,7 @@ class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Progreso: $completedCount / $totalCount',
+                        '${strings.t('Progreso')}: $completedCount / $totalCount',
                         style: theme.textTheme.bodyMedium?.copyWith(
                           fontWeight: FontWeight.w600,
                         ),
@@ -562,7 +575,7 @@ class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Icon(Icons.workspace_premium),
-                      label: const Text('Obtener / Ver Certificado'),
+                      label: Text(strings.t('Obtener / Ver Certificado')),
                     ),
                   ],
                 ],
@@ -591,7 +604,7 @@ class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Curso de pago — Desbloquea todos los módulos',
+                            strings.t('Curso de pago — Desbloquea todos los módulos'),
                             style: theme.textTheme.titleSmall?.copyWith(
                               fontWeight: FontWeight.bold,
                             ),
@@ -612,7 +625,7 @@ class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
                             )
                           : const Icon(Icons.shopping_cart_checkout),
                       label: Text(
-                        'Comprar curso — \$${_course!.price.toStringAsFixed(2)} MXN',
+                        '${strings.t('Comprar curso')} — \$${_course!.price.toStringAsFixed(2)} ${strings.t('MXN')}',
                       ),
                     ),
                   ],
@@ -625,7 +638,7 @@ class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 32),
               child: Text(
-                'Este curso no tiene módulos aún.\nPulsa "+ Agregar" para crear el primero.',
+                strings.t('Este curso no tiene módulos aún.\nPulsa "+ Agregar" para crear el primero.'),
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyLarge,
               ),
@@ -691,6 +704,7 @@ class _SyllabusItemCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final strings = LocaleController.instance.strings;
     final colorScheme = theme.colorScheme;
     final visuallyLocked = !unlocked && !editorBypassLocks;
 
@@ -751,7 +765,7 @@ class _SyllabusItemCard extends StatelessWidget {
                             children: [
                               Chip(
                                 label: Text(
-                                  item.isExam ? 'EXAMEN' : 'MÓDULO',
+                                  strings.t(item.isExam ? 'EXAMEN' : 'MÓDULO'),
                                   style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.bold,
@@ -774,7 +788,7 @@ class _SyllabusItemCard extends StatelessWidget {
                               if (!item.isPublished)
                                 Chip(
                                   label: Text(
-                                    'Borrador',
+                                    strings.t('Borrador'),
                                     style: TextStyle(
                                       fontSize: 11,
                                       color: Colors.amber.shade900,
@@ -798,15 +812,15 @@ class _SyllabusItemCard extends StatelessWidget {
                           const SizedBox(height: 4),
                           if (item.isExam)
                             Text(
-                              'Mín. ${item.passingScore}%'
-                              '${item.bestScore > 0 ? ' • Mejor: ${item.bestScore}%' : ''}',
+                              '${strings.t('Mín.')} ${item.passingScore}%'
+                              '${item.bestScore > 0 ? ' • ${strings.t('Mejor:')} ${item.bestScore}%' : ''}',
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: colorScheme.onSurfaceVariant,
                               ),
                             )
                           else
                             Text(
-                              '${item.blocksCount} bloques publicados',
+                              '${item.blocksCount} ${strings.t('bloques publicados')}',
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: colorScheme.onSurfaceVariant,
                               ),
@@ -822,20 +836,20 @@ class _SyllabusItemCard extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
                       IconButton(
-                        tooltip: 'Editar contenido',
+                        tooltip: strings.t('Editar contenido'),
                         visualDensity: VisualDensity.compact,
                         onPressed: isMutating ? null : onEdit,
                         icon: const Icon(Icons.edit_note),
                       ),
                       IconButton(
-                        tooltip: 'Subir',
+                        tooltip: strings.t('Subir'),
                         visualDensity: VisualDensity.compact,
                         onPressed:
                             (isMutating || index == 0) ? null : onMoveUp,
                         icon: const Icon(Icons.arrow_upward),
                       ),
                       IconButton(
-                        tooltip: 'Bajar',
+                        tooltip: strings.t('Bajar'),
                         visualDensity: VisualDensity.compact,
                         onPressed: (isMutating || index == totalCount - 1)
                             ? null
@@ -843,7 +857,7 @@ class _SyllabusItemCard extends StatelessWidget {
                         icon: const Icon(Icons.arrow_downward),
                       ),
                       IconButton(
-                        tooltip: 'Eliminar',
+                        tooltip: strings.t('Eliminar'),
                         visualDensity: VisualDensity.compact,
                         onPressed: isMutating ? null : onDelete,
                         icon: Icon(
@@ -874,10 +888,11 @@ class _SyllabusStatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = LocaleController.instance.strings;
     if (isCompleted) {
       return Chip(
         label: Text(
-          'Completado',
+          strings.t('Completado'),
           style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w600,
@@ -893,7 +908,7 @@ class _SyllabusStatusChip extends StatelessWidget {
     if (unlocked) {
       return Chip(
         label: Text(
-          'Disponible',
+          strings.t('Disponible'),
           style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w600,
@@ -907,9 +922,9 @@ class _SyllabusStatusChip extends StatelessWidget {
       );
     }
 
-    return const Chip(
+    return Chip(
       label: Text(
-        'Bloqueado',
+        strings.t('Bloqueado'),
         style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
       ),
       visualDensity: VisualDensity.compact,

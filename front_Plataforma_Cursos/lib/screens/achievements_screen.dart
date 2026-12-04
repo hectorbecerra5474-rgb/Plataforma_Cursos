@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../core/locale_controller.dart';
 import '../services/auth_service.dart';
 import '../services/user_service.dart';
 import '../widgets/social_share_card_dialog.dart';
@@ -27,6 +28,19 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   @override
   void initState() {
     super.initState();
+    LocaleController.instance.locale.addListener(_onLocaleChanged);
+    _loadAchievements();
+  }
+
+  @override
+  void dispose() {
+    LocaleController.instance.locale.removeListener(_onLocaleChanged);
+    super.dispose();
+  }
+
+  void _onLocaleChanged() {
+    if (!mounted) return;
+    setState(() {});
     _loadAchievements();
   }
 
@@ -63,7 +77,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = 'No se pudieron cargar los logros.';
+        _errorMessage = LocaleController.instance.strings.t('No se pudieron cargar los logros.');
         _isLoading = false;
       });
     }
@@ -74,14 +88,12 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Logros'),
-      ),
       body: _buildBody(theme),
     );
   }
 
   Widget _buildBody(ThemeData theme) {
+    final strings = LocaleController.instance.strings;
     if (_isLoading) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -97,7 +109,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
               const SizedBox(height: 12),
               FilledButton(
                 onPressed: _loadAchievements,
-                child: const Text('Reintentar'),
+                child: Text(strings.t('Reintentar')),
               ),
             ],
           ),
@@ -123,7 +135,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                   Expanded(
                     child: _StatItem(
                       value: '$_completedModulesCount',
-                      label: 'Módulos completados',
+                      label: strings.t('Módulos completados'),
                       icon: Icons.task_alt_rounded,
                     ),
                   ),
@@ -135,7 +147,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                   Expanded(
                     child: _StatItem(
                       value: '$_completedCoursesCount',
-                      label: 'Cursos dominados',
+                      label: strings.t('Cursos dominados'),
                       icon: Icons.workspace_premium_outlined,
                     ),
                   ),
@@ -145,7 +157,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
           ),
           const SizedBox(height: 16),
           ..._achievements.map((item) {
-            final title = item['title']?.toString() ?? 'Logro';
+            final title = item['title']?.toString() ?? strings.t('Logro');
             final description = item['description']?.toString() ?? '';
             final current = (item['current'] as num?)?.toInt() ?? 0;
             final target = (item['target'] as num?)?.toInt() ?? 1;
@@ -229,13 +241,13 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                             FilledButton.tonalIcon(
                               onPressed: () => SocialShareCardDialog.show(
                                 context,
-                                badgeTitle: '¡Logro desbloqueado!',
+                                  badgeTitle: strings.t('¡Logro desbloqueado!'),
                                 highlightText: title,
                                 subtitle: description,
                                 username: widget.user.username,
                               ),
                               icon: const Icon(Icons.share, size: 18),
-                              label: const Text('Compartir logro'),
+                              label: Text(strings.t('Compartir logro')),
                             ),
                         ],
                       ),

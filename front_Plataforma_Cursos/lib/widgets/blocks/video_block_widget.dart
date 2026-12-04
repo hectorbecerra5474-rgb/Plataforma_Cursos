@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:youtube_player_flutter/youtube_player_flutter.dart';
+import '../../core/locale_controller.dart';
 import '../../models/video_block_content.dart';
 
 class VideoBlockWidget extends StatefulWidget {
@@ -60,8 +61,8 @@ class _VideoBlockWidgetState extends State<VideoBlockWidget> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        const SnackBar(
-          content: Text('Enlace de YouTube copiado al portapapeles.'),
+        SnackBar(
+          content: Text(LocaleController.instance.strings.t('Enlace de YouTube copiado al portapapeles.')),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -146,8 +147,8 @@ class _VideoBlockWidgetState extends State<VideoBlockWidget> {
             const SizedBox(height: 8),
             Text(
               widget.content.videoId.isNotEmpty
-                  ? 'Video ID: ${widget.content.videoId}'
-                  : 'No se pudo cargar el video',
+                  ? '${LocaleController.instance.strings.t('Video ID:')} ${widget.content.videoId}'
+                  : LocaleController.instance.strings.t('No se pudo cargar el video'),
               style: theme.textTheme.bodyMedium?.copyWith(
                 fontWeight: FontWeight.w600,
               ),
@@ -156,7 +157,7 @@ class _VideoBlockWidgetState extends State<VideoBlockWidget> {
             OutlinedButton.icon(
               onPressed: _copyLink,
               icon: const Icon(Icons.copy, size: 18),
-              label: const Text('Copiar enlace'),
+              label: Text(LocaleController.instance.strings.t('Copiar enlace')),
             ),
           ],
         ),

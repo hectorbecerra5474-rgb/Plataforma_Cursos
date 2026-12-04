@@ -2,6 +2,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_stripe/flutter_stripe.dart';
 import 'package:material_ui/material_ui.dart';
 import 'core/api_client.dart';
+import 'core/locale_controller.dart';
 import 'screens/login_screen.dart';
 import 'screens/main_shell_screen.dart';
 import 'services/auth_service.dart';
@@ -84,7 +85,7 @@ class _PlataformaCursosAppState extends State<PlataformaCursosApp> {
   Widget build(BuildContext context) {
     return MaterialApp(
       navigatorKey: _navigatorKey,
-      title: 'Plataforma de Cursos',
+      title: LocaleController.instance.strings.t('Plataforma de Cursos'),
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,

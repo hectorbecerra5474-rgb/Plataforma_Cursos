@@ -1,3 +1,5 @@
+import '../core/locale_controller.dart';
+
 enum BlockType {
   text,
   card,
@@ -48,21 +50,22 @@ enum BlockType {
   }
 
   String get displayLabel {
+    final t = LocaleController.instance.strings.t;
     switch (this) {
       case BlockType.text:
-        return 'TEXTO';
+        return t('TEXTO');
       case BlockType.card:
-        return 'TARJETA';
+        return t('TARJETA');
       case BlockType.multipleChoice:
-        return 'OPCIÓN MÚLTIPLE';
+        return t('OPCIÓN MÚLTIPLE');
       case BlockType.trueFalse:
-        return 'VERDADERO / FALSO';
+        return t('VERDADERO / FALSO');
       case BlockType.matching:
-        return 'EMPAREJAR';
+        return t('EMPAREJAR');
       case BlockType.build:
-        return 'CONSTRUIR';
+        return t('CONSTRUIR');
       case BlockType.video:
-        return 'VIDEO';
+        return t('VIDEO');
     }
   }
 }

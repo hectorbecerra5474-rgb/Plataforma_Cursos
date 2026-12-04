@@ -1,8 +1,10 @@
 import 'package:dio/dio.dart';
 import '../core/api_client.dart';
+import '../core/locale_controller.dart';
 import '../models/course_detail.dart';
 import '../models/course_module.dart';
 import '../models/course_summary.dart';
+import 'content_translator_service.dart';
 
 class CourseServiceException implements Exception {
   final String message;
@@ -19,14 +21,13 @@ class CourseService {
 
   CourseService({required this.apiClient});
 
-  Future<List<CourseSummary>> getCourses() async {
+  Future<List<CourseSummary>> getCourses({bool translate = true}) async {
     try {
       final response = await apiClient.dio.get<List<dynamic>>('/api/courses');
       final rawList = response.data ?? const [];
-      return rawList
-          .whereType<Map<String, dynamic>>()
-          .map(CourseSummary.fromJson)
-          .toList();
+      final maps = rawList.whereType<Map<String, dynamic>>().toList();
+      final effective = await _localizeCourses(maps, translate);
+      return effective.map(CourseSummary.fromJson).toList();
     } on DioException catch (e) {
       throw _mapDioError(e);
     }
@@ -52,18 +53,21 @@ class CourseService {
           'price': price,
         },
       );
-      return _parseDetail(response.data);
+      return await _parseDetail(response.data);
     } on DioException catch (e) {
       throw _mapDioError(e);
     }
   }
 
-  Future<CourseDetail> getCourseDetail(String courseId) async {
+  Future<CourseDetail> getCourseDetail(
+    String courseId, {
+    bool translate = true,
+  }) async {
     try {
       final response = await apiClient.dio.get<Map<String, dynamic>>(
         '/api/courses/$courseId',
       );
-      return _parseDetail(response.data);
+      return await _parseDetail(response.data, translate: translate);
     } on DioException catch (e) {
       throw _mapDioError(e);
     }
@@ -78,7 +82,7 @@ class CourseService {
         '/api/courses/$courseId',
         data: payload,
       );
-      return _parseDetail(response.data);
+      return await _parseDetail(response.data);
     } on DioException catch (e) {
       throw _mapDioError(e);
     }
@@ -158,11 +162,49 @@ class CourseService {
     }
   }
 
-  CourseDetail _parseDetail(Map<String, dynamic>? data) {
+  Future<List<Map<String, dynamic>>> _localizeCourses(
+    List<Map<String, dynamic>> items,
+    bool translate,
+  ) async {
+    if (!translate || !LocaleController.instance.isEnglish) return items;
+    return ContentTranslatorService.instance.translateCourseList(
+      items,
+      targetLang: LocaleController.instance.locale.value,
+    );
+  }
+
+  Future<Map<String, dynamic>> _localizeDetail(
+    Map<String, dynamic> data,
+    bool translate,
+  ) async {
+    if (!translate || !LocaleController.instance.isEnglish) return data;
+    final copy = await ContentTranslatorService.instance.translateCourseJson(
+      data,
+      targetLang: LocaleController.instance.locale.value,
+    );
+    final rawModules = copy['modules'];
+    if (rawModules is List) {
+      copy['modules'] = await Future.wait(
+        rawModules.whereType<Map<String, dynamic>>().map(
+              (module) =>
+                  ContentTranslatorService.instance.translateModuleJson(
+                module,
+                targetLang: LocaleController.instance.locale.value,
+              ),
+            ),
+      );
+    }
+    return copy;
+  }
+
+  Future<CourseDetail> _parseDetail(
+    Map<String, dynamic>? data, {
+    bool translate = false,
+  }) async {
     if (data == null) {
       throw const CourseServiceException('Respuesta inválida del servidor');
     }
-    return CourseDetail.fromJson(data);
+    return CourseDetail.fromJson(await _localizeDetail(data, translate));
   }
 
   CourseServiceException _mapDioError(DioException error) {

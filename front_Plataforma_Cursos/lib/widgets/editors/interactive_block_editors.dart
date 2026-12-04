@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../core/locale_controller.dart';
 import '../../models/block_type.dart';
 import '../../models/card_block_content.dart';
 import '../../models/content_block.dart';
@@ -19,17 +20,18 @@ Widget _buildTabSelector({
   required bool isSaving,
   required ValueChanged<_SheetTab> onChanged,
 }) {
+  final strings = LocaleController.instance.strings;
   return SegmentedButton<_SheetTab>(
-    segments: const [
+    segments: [
       ButtonSegment<_SheetTab>(
         value: _SheetTab.write,
         icon: Icon(Icons.edit_outlined),
-        label: Text('Escribir'),
+        label: Text(strings.t('Escribir')),
       ),
       ButtonSegment<_SheetTab>(
         value: _SheetTab.preview,
         icon: Icon(Icons.visibility_outlined),
-        label: Text('Vista previa'),
+        label: Text(strings.t('Vista previa')),
       ),
     ],
     selected: {selected},
@@ -41,6 +43,7 @@ Widget _buildSaveButton({
   required bool isSaving,
   required VoidCallback onPressed,
 }) {
+  final strings = LocaleController.instance.strings;
   return FilledButton(
     onPressed: isSaving ? null : onPressed,
     style: FilledButton.styleFrom(
@@ -52,7 +55,7 @@ Widget _buildSaveButton({
             height: 20,
             child: CircularProgressIndicator(strokeWidth: 2.5),
           )
-        : const Text('Guardar'),
+        : Text(strings.t('Guardar')),
   );
 }
 
@@ -194,7 +197,7 @@ class _MultipleChoiceBlockEditorSheetState
     if (!_options.any((o) => o.isCorrect)) {
       _showSheetError(
         context,
-        'Marca al menos una opción como correcta.',
+        LocaleController.instance.strings.t('Marca al menos una opción como correcta.'),
       );
       return;
     }
@@ -228,6 +231,7 @@ class _MultipleChoiceBlockEditorSheetState
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final isEditing = widget.existingBlock != null;
+    final strings = LocaleController.instance.strings;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, bottomInset + 20),
@@ -239,7 +243,7 @@ class _MultipleChoiceBlockEditorSheetState
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                isEditing ? 'Editar opción múltiple' : 'Nueva opción múltiple',
+                strings.t(isEditing ? 'Editar opción múltiple' : 'Nueva opción múltiple'),
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
@@ -257,17 +261,17 @@ class _MultipleChoiceBlockEditorSheetState
                   enabled: !_isSaving,
                   maxLines: 3,
                   minLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: 'Pregunta *',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: strings.t('Pregunta *'),
+                    border: const OutlineInputBorder(),
                   ),
                   validator: (v) => (v == null || v.trim().isEmpty)
-                      ? 'La pregunta es obligatoria'
+                      ? strings.t('La pregunta es obligatoria')
                       : null,
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  'Opciones (marca las correctas):',
+                  strings.t('Opciones (marca las correctas):'),
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
                 const SizedBox(height: 8),
@@ -291,17 +295,17 @@ class _MultipleChoiceBlockEditorSheetState
                             controller: entry.controller,
                             enabled: !_isSaving,
                             decoration: InputDecoration(
-                              labelText: 'Opción ${i + 1} *',
+                              labelText: '${strings.t('Opción')} ${i + 1} *',
                               border: const OutlineInputBorder(),
                             ),
                             validator: (v) => (v == null || v.trim().isEmpty)
-                                ? 'Requerida'
+                                ? strings.t('Requerida')
                                 : null,
                           ),
                         ),
                         if (_options.length > 2)
                           IconButton(
-                            tooltip: 'Eliminar opción',
+                            tooltip: strings.t('Eliminar opción'),
                             onPressed:
                                 _isSaving ? null : () => _removeOption(i),
                             icon: const Icon(Icons.delete_outline),
@@ -315,7 +319,7 @@ class _MultipleChoiceBlockEditorSheetState
                   child: TextButton.icon(
                     onPressed: _isSaving ? null : _addOption,
                     icon: const Icon(Icons.add),
-                    label: const Text('Agregar opción'),
+                    label: Text(strings.t('Agregar opción')),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -323,9 +327,9 @@ class _MultipleChoiceBlockEditorSheetState
                   controller: _explanationController,
                   enabled: !_isSaving,
                   maxLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: 'Explicación (opcional)',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: strings.t('Explicación (opcional)'),
+                    border: const OutlineInputBorder(),
                   ),
                 ),
               ] else
@@ -434,6 +438,7 @@ class _TrueFalseBlockEditorSheetState extends State<TrueFalseBlockEditorSheet> {
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final isEditing = widget.existingBlock != null;
+    final strings = LocaleController.instance.strings;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, bottomInset + 20),
@@ -445,9 +450,7 @@ class _TrueFalseBlockEditorSheetState extends State<TrueFalseBlockEditorSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                isEditing
-                    ? 'Editar Verdadero / Falso'
-                    : 'Nuevo Verdadero / Falso',
+                strings.t(isEditing ? 'Editar Verdadero / Falso' : 'Nuevo Verdadero / Falso'),
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
@@ -465,31 +468,31 @@ class _TrueFalseBlockEditorSheetState extends State<TrueFalseBlockEditorSheet> {
                   enabled: !_isSaving,
                   maxLines: 3,
                   minLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: 'Afirmación *',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: strings.t('Afirmación *'),
+                    border: const OutlineInputBorder(),
                   ),
                   validator: (v) => (v == null || v.trim().isEmpty)
-                      ? 'La afirmación es obligatoria'
+                      ? strings.t('La afirmación es obligatoria')
                       : null,
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  'Respuesta correcta:',
+                  strings.t('Respuesta correcta:'),
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
                 const SizedBox(height: 8),
                 SegmentedButton<bool>(
-                  segments: const [
+                  segments: [
                     ButtonSegment<bool>(
                       value: true,
                       icon: Icon(Icons.check_circle_outline),
-                      label: Text('Verdadero'),
+                      label: Text(strings.t('Verdadero')),
                     ),
                     ButtonSegment<bool>(
                       value: false,
                       icon: Icon(Icons.highlight_off),
-                      label: Text('Falso'),
+                      label: Text(strings.t('Falso')),
                     ),
                   ],
                   selected: {_correctAnswer},
@@ -502,9 +505,9 @@ class _TrueFalseBlockEditorSheetState extends State<TrueFalseBlockEditorSheet> {
                   controller: _explanationController,
                   enabled: !_isSaving,
                   maxLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: 'Explicación (opcional)',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: strings.t('Explicación (opcional)'),
+                    border: const OutlineInputBorder(),
                   ),
                 ),
               ] else
@@ -634,7 +637,7 @@ class _MatchingBlockEditorSheetState extends State<MatchingBlockEditorSheet> {
       if (cards.isEmpty) {
         _showSheetError(
           context,
-          'No hay tarjetas CARD disponibles en este curso todavía.',
+          LocaleController.instance.strings.t('No hay tarjetas CARD disponibles en este curso todavía.'),
         );
         return;
       }
@@ -642,7 +645,7 @@ class _MatchingBlockEditorSheetState extends State<MatchingBlockEditorSheet> {
       final selected = await showDialog<CardBlockContent>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Importar desde tarjeta'),
+          title: Text(LocaleController.instance.strings.t('Importar desde tarjeta')),
           content: SizedBox(
             width: double.maxFinite,
             child: ListView.separated(
@@ -670,7 +673,7 @@ class _MatchingBlockEditorSheetState extends State<MatchingBlockEditorSheet> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Cancelar'),
+              child: Text(LocaleController.instance.strings.t('Cancelar')),
             ),
           ],
         ),
@@ -754,6 +757,7 @@ class _MatchingBlockEditorSheetState extends State<MatchingBlockEditorSheet> {
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final isEditing = widget.existingBlock != null;
+    final strings = LocaleController.instance.strings;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, bottomInset + 20),
@@ -765,7 +769,7 @@ class _MatchingBlockEditorSheetState extends State<MatchingBlockEditorSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                isEditing ? 'Editar Ligar Pares' : 'Nuevo Ligar Pares',
+                strings.t(isEditing ? 'Editar Ligar Pares' : 'Nuevo Ligar Pares'),
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
@@ -781,9 +785,9 @@ class _MatchingBlockEditorSheetState extends State<MatchingBlockEditorSheet> {
                 TextFormField(
                   controller: _instructionController,
                   enabled: !_isSaving,
-                  decoration: const InputDecoration(
-                    labelText: 'Instrucción',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: strings.t('Instrucción'),
+                    border: const OutlineInputBorder(),
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -803,7 +807,7 @@ class _MatchingBlockEditorSheetState extends State<MatchingBlockEditorSheet> {
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               Text(
-                                'Par #${i + 1}',
+                                '${strings.t('Par')} #${i + 1}',
                                 style: Theme.of(context).textTheme.titleSmall,
                               ),
                               Wrap(
@@ -817,11 +821,11 @@ class _MatchingBlockEditorSheetState extends State<MatchingBlockEditorSheet> {
                                       Icons.download_outlined,
                                       size: 18,
                                     ),
-                                    label: const Text('Importar de tarjeta'),
+                                    label: Text(strings.t('Importar de tarjeta')),
                                   ),
                                   if (_pairs.length > 2)
                                     IconButton(
-                                      tooltip: 'Eliminar par',
+                                      tooltip: strings.t('Eliminar par'),
                                       onPressed: _isSaving
                                           ? null
                                           : () => _removePair(i),
@@ -834,18 +838,18 @@ class _MatchingBlockEditorSheetState extends State<MatchingBlockEditorSheet> {
                           const SizedBox(height: 8),
                           DropdownButtonFormField<CardResourceKind>(
                             initialValue: entry.leftKind,
-                            decoration: const InputDecoration(
-                              labelText: 'Tipo recurso izquierdo',
-                              border: OutlineInputBorder(),
+                            decoration: InputDecoration(
+                              labelText: strings.t('Tipo recurso izquierdo'),
+                              border: const OutlineInputBorder(),
                             ),
-                            items: const [
+                            items: [
                               DropdownMenuItem(
                                 value: CardResourceKind.latex,
-                                child: Text('LaTeX'),
+                                child: Text(strings.t('LaTeX')),
                               ),
                               DropdownMenuItem(
                                 value: CardResourceKind.text,
-                                child: Text('Texto'),
+                                child: Text(strings.t('Texto')),
                               ),
                             ],
                             onChanged: _isSaving
@@ -862,24 +866,24 @@ class _MatchingBlockEditorSheetState extends State<MatchingBlockEditorSheet> {
                             enabled: !_isSaving,
                             decoration: InputDecoration(
                               labelText: entry.leftKind == CardResourceKind.latex
-                                  ? 'Fórmula / Símbolo LaTeX *'
-                                  : 'Valor izquierdo *',
+                                  ? strings.t('Fórmula / Símbolo LaTeX *')
+                                  : strings.t('Valor izquierdo *'),
                               border: const OutlineInputBorder(),
                             ),
                             validator: (v) => (v == null || v.trim().isEmpty)
-                                ? 'Requerido'
+                                ? strings.t('Requerido')
                                 : null,
                           ),
                           const SizedBox(height: 10),
                           TextFormField(
                             controller: entry.rightController,
                             enabled: !_isSaving,
-                            decoration: const InputDecoration(
-                              labelText: 'Descripción derecha *',
-                              border: OutlineInputBorder(),
+                            decoration: InputDecoration(
+                              labelText: strings.t('Descripción derecha *'),
+                              border: const OutlineInputBorder(),
                             ),
                             validator: (v) => (v == null || v.trim().isEmpty)
-                                ? 'Requerida'
+                                ? strings.t('Requerida')
                                 : null,
                           ),
                         ],
@@ -892,7 +896,7 @@ class _MatchingBlockEditorSheetState extends State<MatchingBlockEditorSheet> {
                   child: TextButton.icon(
                     onPressed: _isSaving ? null : _addPair,
                     icon: const Icon(Icons.add),
-                    label: const Text('Agregar par'),
+                    label: Text(strings.t('Agregar par')),
                   ),
                 ),
               ] else
@@ -1004,6 +1008,7 @@ class _VideoBlockEditorSheetState extends State<VideoBlockEditorSheet> {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final isEditing = widget.existingBlock != null;
     final hasValidId = _extractedId != null;
+    final strings = LocaleController.instance.strings;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, bottomInset + 20),
@@ -1015,7 +1020,7 @@ class _VideoBlockEditorSheetState extends State<VideoBlockEditorSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                isEditing ? 'Editar video (YouTube)' : 'Nuevo video (YouTube)',
+                strings.t(isEditing ? 'Editar video (YouTube)' : 'Nuevo video (YouTube)'),
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
@@ -1032,10 +1037,10 @@ class _VideoBlockEditorSheetState extends State<VideoBlockEditorSheet> {
                   controller: _urlController,
                   enabled: !_isSaving,
                   keyboardType: TextInputType.url,
-                  decoration: const InputDecoration(
-                    labelText: 'URL de YouTube *',
+                  decoration: InputDecoration(
+                    labelText: strings.t('URL de YouTube *'),
                     hintText: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
-                    border: OutlineInputBorder(),
+                    border: const OutlineInputBorder(),
                   ),
                   onChanged: (value) {
                     setState(() {
@@ -1044,10 +1049,10 @@ class _VideoBlockEditorSheetState extends State<VideoBlockEditorSheet> {
                   },
                   validator: (value) {
                     if (value == null || value.trim().isEmpty) {
-                      return 'La URL de YouTube es obligatoria';
+                      return strings.t('La URL de YouTube es obligatoria');
                     }
                     if (VideoBlockContent.extractYoutubeId(value) == null) {
-                      return 'URL inválida (usa youtube.com/watch?v=, youtu.be/ o shorts/)';
+                      return strings.t('URL inválida (usa youtube.com/watch?v=, youtu.be/ o shorts/)');
                     }
                     return null;
                   },
@@ -1066,8 +1071,8 @@ class _VideoBlockEditorSheetState extends State<VideoBlockEditorSheet> {
                       const SizedBox(width: 6),
                       Text(
                         hasValidId
-                            ? 'ID detectado: $_extractedId'
-                            : 'No se detectó un ID de YouTube válido (11 caracteres)',
+                            ? '${strings.t('ID detectado:')} $_extractedId'
+                            : strings.t('No se detectó un ID de YouTube válido (11 caracteres)'),
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                               color: hasValidId
                                   ? Colors.green.shade800
@@ -1080,18 +1085,18 @@ class _VideoBlockEditorSheetState extends State<VideoBlockEditorSheet> {
                 TextFormField(
                   controller: _titleController,
                   enabled: !_isSaving,
-                  decoration: const InputDecoration(
-                    labelText: 'Título (opcional)',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: strings.t('Título (opcional)'),
+                    border: const OutlineInputBorder(),
                   ),
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _captionController,
                   enabled: !_isSaving,
-                  decoration: const InputDecoration(
-                    labelText: 'Descripción / Pie (opcional)',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: strings.t('Descripción / Pie (opcional)'),
+                    border: const OutlineInputBorder(),
                   ),
                 ),
               ] else

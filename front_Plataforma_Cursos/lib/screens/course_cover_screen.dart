@@ -1,6 +1,7 @@
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_stripe/flutter_stripe.dart' hide Card;
 import 'package:material_ui/material_ui.dart';
+import '../core/locale_controller.dart';
 import '../models/course_detail.dart';
 import '../models/video_block_content.dart';
 import '../services/auth_service.dart';
@@ -42,6 +43,19 @@ class _CourseCoverScreenState extends State<CourseCoverScreen> {
   @override
   void initState() {
     super.initState();
+    LocaleController.instance.locale.addListener(_onLocaleChanged);
+    _loadCourse();
+  }
+
+  @override
+  void dispose() {
+    LocaleController.instance.locale.removeListener(_onLocaleChanged);
+    super.dispose();
+  }
+
+  void _onLocaleChanged() {
+    if (!mounted) return;
+    setState(() {});
     _loadCourse();
   }
 
@@ -96,14 +110,13 @@ class _CourseCoverScreenState extends State<CourseCoverScreen> {
         'isPublished': !course.isPublished,
       });
       if (!mounted) return;
-      setState(() {
-        _course = updated;
-        _isTogglingPublish = false;
-      });
+      setState(() => _isTogglingPublish = false);
+      await _loadCourse();
+      final strings = LocaleController.instance.strings;
       _showSnackBar(
         updated.isPublished
-            ? 'Curso publicado correctamente.'
-            : 'Curso marcado como borrador.',
+            ? strings.t('Curso publicado correctamente.')
+            : strings.t('Curso marcado como borrador.'),
       );
     } on CourseServiceException catch (e) {
       if (!mounted) return;
@@ -116,20 +129,34 @@ class _CourseCoverScreenState extends State<CourseCoverScreen> {
     final course = _course;
     if (course == null || !_isAuthor) return;
 
+    late CourseDetail rawCourse;
+    try {
+      rawCourse = await widget.courseService.getCourseDetail(
+        course.id,
+        translate: false,
+      );
+    } on CourseServiceException {
+      rawCourse = course;
+    }
+    if (!mounted) return;
+
     final updated = await showModalBottomSheet<CourseDetail>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
       builder: (_) => _CourseCoverEditorSheet(
-        course: course,
+        course: rawCourse,
         courseService: widget.courseService,
       ),
     );
 
     if (updated != null && mounted) {
-      setState(() => _course = updated);
-      _showSnackBar('Portada actualizada correctamente.');
+      await _loadCourse();
+      if (!mounted) return;
+      _showSnackBar(
+        LocaleController.instance.strings.t('Portada actualizada correctamente.'),
+      );
     }
   }
 
@@ -244,15 +271,16 @@ class _CourseCoverScreenState extends State<CourseCoverScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final strings = LocaleController.instance.strings;
     final course = _course;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(course?.title ?? 'Portada del Curso'),
+        title: Text(course?.title ?? strings.t('Portada del Curso')),
         actions: [
           if (course != null && _isAuthor) ...[
             IconButton(
-              tooltip: 'Eliminar curso',
+              tooltip: strings.t('Eliminar curso'),
               onPressed: _isDeleting ? null : _confirmDeleteCourse,
               icon: Icon(
                 Icons.delete_outline,
@@ -260,7 +288,7 @@ class _CourseCoverScreenState extends State<CourseCoverScreen> {
               ),
             ),
             IconButton(
-              tooltip: 'Editar portada',
+              tooltip: strings.t('Editar portada'),
               onPressed: _openCoverEditor,
               icon: const Icon(Icons.edit_outlined),
             ),
@@ -279,7 +307,9 @@ class _CourseCoverScreenState extends State<CourseCoverScreen> {
                             ? Icons.unpublished_outlined
                             : Icons.publish_rounded,
                       ),
-                label: Text(course.isPublished ? 'Despublicar' : 'Publicar'),
+                label: Text(
+                  strings.t(course.isPublished ? 'Despublicar' : 'Publicar'),
+                ),
               ),
             ),
           ],
@@ -297,7 +327,7 @@ class _CourseCoverScreenState extends State<CourseCoverScreen> {
                           padding: const EdgeInsets.symmetric(vertical: 16),
                         ),
                         icon: const Icon(Icons.menu_book_rounded),
-                        label: const Text('Ir al temario del curso'),
+                        label: Text(strings.t('Ir al temario del curso')),
                       )
                     : Column(
                         mainAxisSize: MainAxisSize.min,
@@ -319,15 +349,15 @@ class _CourseCoverScreenState extends State<CourseCoverScreen> {
                                     ),
                                   )
                                 : const Icon(Icons.shopping_cart_checkout),
-                            label: Text(
-                              'Comprar curso — \$${course.price.toStringAsFixed(2)} MXN',
-                            ),
+                          label: Text(
+                            '${strings.t('Comprar curso')} — \$${course.price.toStringAsFixed(2)} ${strings.t('MXN')}',
+                          ),
                           ),
                           const SizedBox(height: 8),
                           OutlinedButton.icon(
                             onPressed: _goToSyllabus,
                             icon: const Icon(Icons.visibility_outlined),
-                            label: const Text('Ver temario (vista previa)'),
+                            label: Text(strings.t('Ver temario (vista previa)')),
                           ),
                         ],
                       ),
@@ -338,6 +368,7 @@ class _CourseCoverScreenState extends State<CourseCoverScreen> {
   }
 
   Widget _buildBody(ThemeData theme, CourseDetail? course) {
+    final strings = LocaleController.instance.strings;
     if (_isLoading) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -356,7 +387,7 @@ class _CourseCoverScreenState extends State<CourseCoverScreen> {
               const SizedBox(height: 12),
               FilledButton(
                 onPressed: _loadCourse,
-                child: const Text('Reintentar'),
+                child: Text(strings.t('Reintentar')),
               ),
             ],
           ),
@@ -379,6 +410,7 @@ class _CourseCoverBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final strings = LocaleController.instance.strings;
     final colorScheme = theme.colorScheme;
     final hasBanner =
         course.bannerUrl != null && course.bannerUrl!.trim().isNotEmpty;
@@ -386,8 +418,8 @@ class _CourseCoverBody extends StatelessWidget {
         ? VideoBlockContent.extractYoutubeId(course.promoVideoUrl!)
         : null;
     final priceLabel = course.price <= 0
-        ? 'Gratis'
-        : '\$${course.price.toStringAsFixed(2)} MXN';
+        ? strings.t('Gratis')
+        : '\$${course.price.toStringAsFixed(2)} ${strings.t('MXN')}';
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -425,7 +457,7 @@ class _CourseCoverBody extends StatelessWidget {
               children: [
                 Chip(
                   label: Text(
-                    course.isPublished ? 'Publicado' : 'Borrador',
+                    strings.t(course.isPublished ? 'Publicado' : 'Borrador'),
                     style: TextStyle(
                       color: course.isPublished
                           ? Colors.green.shade800
@@ -460,7 +492,7 @@ class _CourseCoverBody extends StatelessWidget {
               const SizedBox(height: 20),
               VideoBlockWidget(
                 content: VideoBlockContent(
-                  title: 'Video promocional',
+                  title: strings.t('Video promocional'),
                   url: course.promoVideoUrl!,
                   videoId: promoVideoId,
                 ),
@@ -468,7 +500,7 @@ class _CourseCoverBody extends StatelessWidget {
             ],
             const SizedBox(height: 20),
             Text(
-              'Acerca de este curso',
+              strings.t('Acerca de este curso'),
               style: theme.textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.bold,
               ),
@@ -479,7 +511,7 @@ class _CourseCoverBody extends StatelessWidget {
               TextBlockWidget(markdown: course.description!)
             else
               Text(
-                'Este curso aún no tiene descripción de portada.',
+                strings.t('Este curso aún no tiene descripción de portada.'),
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: colorScheme.onSurfaceVariant,
                 ),
@@ -715,7 +747,7 @@ class _CourseCoverEditorSheetState extends State<_CourseCoverEditorSheet> {
         ],
         const SizedBox(height: 14),
         Text(
-          'Acerca de este curso',
+          LocaleController.instance.strings.t('Acerca de este curso'),
           style: theme.textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.bold,
           ),
@@ -728,7 +760,7 @@ class _CourseCoverEditorSheetState extends State<_CourseCoverEditorSheet> {
           )
         else
           Text(
-            'Sin descripción de portada aún.',
+            LocaleController.instance.strings.t('Sin descripción de portada aún.'),
             style: theme.textTheme.bodyMedium?.copyWith(
               color: colorScheme.onSurfaceVariant,
             ),
@@ -741,6 +773,7 @@ class _CourseCoverEditorSheetState extends State<_CourseCoverEditorSheet> {
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final sheetHeight = MediaQuery.of(context).size.height * 0.85;
+    final strings = LocaleController.instance.strings;
 
     return SizedBox(
       height: sheetHeight,
@@ -752,23 +785,23 @@ class _CourseCoverEditorSheetState extends State<_CourseCoverEditorSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Editar portada del curso',
+                strings.t('Editar portada del curso'),
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
               ),
               const SizedBox(height: 12),
               SegmentedButton<_CoverEditorTab>(
-                segments: const [
+                segments: [
                   ButtonSegment<_CoverEditorTab>(
                     value: _CoverEditorTab.edit,
                     icon: Icon(Icons.edit_outlined),
-                    label: Text('Editar'),
+                    label: Text(strings.t('Editar')),
                   ),
                   ButtonSegment<_CoverEditorTab>(
                     value: _CoverEditorTab.preview,
                     icon: Icon(Icons.visibility_outlined),
-                    label: Text('Vista previa'),
+                    label: Text(strings.t('Vista previa')),
                   ),
                 ],
                 selected: {_tab},
@@ -787,13 +820,13 @@ class _CourseCoverEditorSheetState extends State<_CourseCoverEditorSheet> {
                             TextFormField(
                               controller: _titleController,
                               enabled: !_isSaving,
-                              decoration: const InputDecoration(
-                                labelText: 'Título *',
-                                border: OutlineInputBorder(),
+                              decoration: InputDecoration(
+                                labelText: strings.t('Título *'),
+                                border: const OutlineInputBorder(),
                               ),
                               validator: (v) =>
                                   (v == null || v.trim().isEmpty)
-                                      ? 'El título es obligatorio'
+                                      ? strings.t('El título es obligatorio')
                                       : null,
                             ),
                             const SizedBox(height: 12),
@@ -801,10 +834,10 @@ class _CourseCoverEditorSheetState extends State<_CourseCoverEditorSheet> {
                               controller: _bannerController,
                               enabled: !_isSaving,
                               keyboardType: TextInputType.url,
-                              decoration: const InputDecoration(
-                                labelText: 'URL de imagen banner (opcional)',
+                              decoration: InputDecoration(
+                                labelText: strings.t('URL de imagen banner (opcional)'),
                                 hintText: 'https://ejemplo.com/banner.jpg',
-                                border: OutlineInputBorder(),
+                                border: const OutlineInputBorder(),
                               ),
                               onChanged: (_) => setState(() {}),
                             ),
@@ -817,9 +850,9 @@ class _CourseCoverEditorSheetState extends State<_CourseCoverEditorSheet> {
                                   child: Image.network(
                                     _bannerController.text.trim(),
                                     fit: BoxFit.cover,
-                                    errorBuilder: (_, _, _) => const Center(
+                                    errorBuilder: (_, _, _) => Center(
                                       child: Text(
-                                        'No se pudo previsualizar el banner',
+                                        strings.t('No se pudo previsualizar el banner'),
                                       ),
                                     ),
                                   ),
@@ -831,11 +864,11 @@ class _CourseCoverEditorSheetState extends State<_CourseCoverEditorSheet> {
                               controller: _videoController,
                               enabled: !_isSaving,
                               keyboardType: TextInputType.url,
-                              decoration: const InputDecoration(
+                              decoration: InputDecoration(
                                 labelText:
-                                    'URL de video promocional YouTube (opcional)',
+                                    strings.t('URL de video promocional YouTube (opcional)'),
                                 hintText: 'https://www.youtube.com/watch?v=...',
-                                border: OutlineInputBorder(),
+                                border: const OutlineInputBorder(),
                               ),
                               validator: (v) {
                                 final trimmed = v?.trim() ?? '';
@@ -843,7 +876,7 @@ class _CourseCoverEditorSheetState extends State<_CourseCoverEditorSheet> {
                                 if (VideoBlockContent.extractYoutubeId(
                                         trimmed) ==
                                     null) {
-                                  return 'URL de YouTube inválida';
+                                  return strings.t('URL de YouTube inválida');
                                 }
                                 return null;
                               },
@@ -856,15 +889,15 @@ class _CourseCoverEditorSheetState extends State<_CourseCoverEditorSheet> {
                                   const TextInputType.numberWithOptions(
                                 decimal: true,
                               ),
-                              decoration: const InputDecoration(
-                                labelText: 'Precio (MXN, 0 = Gratis)',
-                                border: OutlineInputBorder(),
+                              decoration: InputDecoration(
+                                labelText: strings.t('Precio (MXN, 0 = Gratis)'),
+                                border: const OutlineInputBorder(),
                               ),
                               validator: (v) {
                                 if (v == null || v.trim().isEmpty) return null;
                                 final parsed = double.tryParse(v.trim());
                                 if (parsed == null || parsed < 0) {
-                                  return 'Ingresa un número válido mayor o igual a 0';
+                                  return strings.t('Ingresa un número válido mayor o igual a 0');
                                 }
                                 return null;
                               },
@@ -876,10 +909,10 @@ class _CourseCoverEditorSheetState extends State<_CourseCoverEditorSheet> {
                               maxLines: null,
                               minLines: 5,
                               keyboardType: TextInputType.multiline,
-                              decoration: const InputDecoration(
-                                labelText: 'Descripción de portada (Markdown)',
+                              decoration: InputDecoration(
+                                labelText: strings.t('Descripción de portada (Markdown)'),
                                 alignLabelWithHint: true,
-                                border: OutlineInputBorder(),
+                                border: const OutlineInputBorder(),
                               ),
                             ),
                           ],
@@ -899,7 +932,7 @@ class _CourseCoverEditorSheetState extends State<_CourseCoverEditorSheet> {
                         height: 20,
                         child: CircularProgressIndicator(strokeWidth: 2.5),
                       )
-                    : const Text('Guardar cambios'),
+                    : Text(strings.t('Guardar cambios')),
               ),
             ],
           ),

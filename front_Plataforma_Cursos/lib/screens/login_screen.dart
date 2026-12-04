@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../core/locale_controller.dart';
 import '../services/auth_service.dart';
 
 enum AuthMode { login, register }
@@ -29,11 +30,22 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscureConfirmPassword = true;
 
   @override
+  void initState() {
+    super.initState();
+    LocaleController.instance.locale.addListener(_onLocaleChanged);
+  }
+
+  @override
   void dispose() {
+    LocaleController.instance.locale.removeListener(_onLocaleChanged);
     _usernameController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     super.dispose();
+  }
+
+  void _onLocaleChanged() {
+    if (mounted) setState(() {});
   }
 
   void _switchMode(AuthMode newMode) {
@@ -89,6 +101,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final strings = LocaleController.instance.strings;
     final isRegister = _mode == AuthMode.register;
 
     return Scaffold(
@@ -118,7 +131,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          isRegister ? 'Crear Cuenta' : 'Iniciar Sesión',
+                          strings.t(isRegister ? 'Crear Cuenta' : 'Iniciar Sesión'),
                           textAlign: TextAlign.center,
                           style: theme.textTheme.headlineSmall?.copyWith(
                             fontWeight: FontWeight.bold,
@@ -126,9 +139,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          isRegister
+                          strings.t(isRegister
                               ? 'Regístrate para acceder a tus cursos'
-                              : 'Ingresa con tu nombre de usuario',
+                              : 'Ingresa con tu nombre de usuario'),
                           textAlign: TextAlign.center,
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
@@ -136,14 +149,14 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         const SizedBox(height: 20),
                         SegmentedButton<AuthMode>(
-                          segments: const [
+                          segments: [
                             ButtonSegment<AuthMode>(
                               value: AuthMode.login,
-                              label: Text('Iniciar Sesión'),
+                              label: Text(strings.t('Iniciar Sesión')),
                             ),
                             ButtonSegment<AuthMode>(
                               value: AuthMode.register,
-                              label: Text('Crear Cuenta'),
+                              label: Text(strings.t('Crear Cuenta')),
                             ),
                           ],
                           selected: {_mode},
@@ -158,18 +171,18 @@ class _LoginScreenState extends State<LoginScreen> {
                           autocorrect: false,
                           enableSuggestions: false,
                           textInputAction: TextInputAction.next,
-                          decoration: const InputDecoration(
-                            labelText: 'Nombre de usuario',
+                          decoration: InputDecoration(
+                            labelText: strings.t('Nombre de usuario'),
                             prefixIcon: Icon(Icons.person_outline),
                             border: OutlineInputBorder(),
                           ),
                           validator: (value) {
                             final trimmed = value?.trim() ?? '';
                             if (trimmed.length < 3) {
-                              return 'Mínimo 3 caracteres';
+                              return strings.t('Mínimo 3 caracteres');
                             }
                             if (RegExp(r'\s').hasMatch(trimmed)) {
-                              return 'No debe contener espacios';
+                              return strings.t('No debe contener espacios');
                             }
                             return null;
                           },
@@ -184,7 +197,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               : TextInputAction.done,
                           onFieldSubmitted: isRegister ? null : (_) => _submit(),
                           decoration: InputDecoration(
-                            labelText: 'Contraseña',
+                            labelText: strings.t('Contraseña'),
                             prefixIcon: const Icon(Icons.lock_outline),
                             border: const OutlineInputBorder(),
                             suffixIcon: IconButton(
@@ -200,7 +213,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                           validator: (value) {
                             if (value == null || value.length < 6) {
-                              return 'Mínimo 6 caracteres';
+                              return strings.t('Mínimo 6 caracteres');
                             }
                             return null;
                           },
@@ -214,7 +227,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             textInputAction: TextInputAction.done,
                             onFieldSubmitted: (_) => _submit(),
                             decoration: InputDecoration(
-                              labelText: 'Confirmar contraseña',
+                              labelText: strings.t('Confirmar contraseña'),
                               prefixIcon: const Icon(Icons.lock_reset_outlined),
                               border: const OutlineInputBorder(),
                               suffixIcon: IconButton(
@@ -231,7 +244,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             validator: (value) {
                               if (value != _passwordController.text) {
-                                return 'Las contraseñas no coinciden';
+                                  return strings.t('Las contraseñas no coinciden');
                               }
                               return null;
                             },
@@ -252,7 +265,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   ),
                                 )
                               : Text(
-                                  isRegister ? 'Crear Cuenta' : 'Iniciar Sesión',
+                                  strings.t(isRegister ? 'Crear Cuenta' : 'Iniciar Sesión'),
                                 ),
                         ),
                       ],

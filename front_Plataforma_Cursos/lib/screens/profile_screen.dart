@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../core/locale_controller.dart';
 import '../services/auth_service.dart';
 import '../services/certificate_service.dart';
 import 'verify_certificate_screen.dart';
@@ -39,6 +40,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void initState() {
     super.initState();
     _usernameController = TextEditingController(text: widget.user.username);
+    LocaleController.instance.locale.addListener(_onLocaleChanged);
+  }
+
+  @override
+  void dispose() {
+    LocaleController.instance.locale.removeListener(_onLocaleChanged);
+    _usernameController.dispose();
+    _currentPasswordController.dispose();
+    _newPasswordController.dispose();
+    _confirmPasswordController.dispose();
+    super.dispose();
+  }
+
+  void _onLocaleChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -47,15 +63,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (oldWidget.user.username != widget.user.username) {
       _usernameController.text = widget.user.username;
     }
-  }
-
-  @override
-  void dispose() {
-    _usernameController.dispose();
-    _currentPasswordController.dispose();
-    _newPasswordController.dispose();
-    _confirmPasswordController.dispose();
-    super.dispose();
   }
 
   void _showSnackBar(String message, {bool isError = false}) {
@@ -118,14 +125,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final strings = LocaleController.instance.strings;
     final initial = widget.user.username.isNotEmpty
         ? widget.user.username[0].toUpperCase()
         : '?';
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Perfil'),
-      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -162,7 +167,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                         const SizedBox(height: 4),
                         Chip(
-                          label: Text('Rol: ${widget.user.role}'),
+                          label: Text('${strings.t('Rol')}: ${widget.user.role}'),
                           visualDensity: VisualDensity.compact,
                         ),
                       ],
@@ -186,7 +191,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      'Cambiar nombre de usuario',
+                      strings.t('Cambiar nombre de usuario'),
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
@@ -197,16 +202,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       enabled: !_isUpdatingUsername,
                       autocorrect: false,
                       enableSuggestions: false,
-                      decoration: const InputDecoration(
-                        labelText: 'Nuevo nombre de usuario',
+                      decoration: InputDecoration(
+                        labelText: strings.t('Nuevo nombre de usuario'),
                         prefixIcon: Icon(Icons.person_outline),
                         border: OutlineInputBorder(),
                       ),
                       validator: (v) {
                         final trimmed = v?.trim() ?? '';
-                        if (trimmed.length < 3) return 'Mínimo 3 caracteres';
+                        if (trimmed.length < 3) return strings.t('Mínimo 3 caracteres');
                         if (RegExp(r'\s').hasMatch(trimmed)) {
-                          return 'No debe contener espacios';
+                          return strings.t('No debe contener espacios');
                         }
                         return null;
                       },
@@ -220,7 +225,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               height: 18,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : const Text('Actualizar nombre'),
+                          : Text(strings.t('Actualizar nombre')),
                     ),
                   ],
                 ),
@@ -241,7 +246,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      'Cambiar contraseña',
+                      strings.t('Cambiar contraseña'),
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
@@ -251,12 +256,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       controller: _currentPasswordController,
                       enabled: !_isUpdatingPassword,
                       obscureText: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Contraseña actual',
+                      decoration: InputDecoration(
+                        labelText: strings.t('Contraseña actual'),
                         border: OutlineInputBorder(),
                       ),
                       validator: (v) => (v == null || v.isEmpty)
-                          ? 'Ingresa tu contraseña actual'
+                          ? strings.t('Ingresa tu contraseña actual')
                           : null,
                     ),
                     const SizedBox(height: 12),
@@ -264,12 +269,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       controller: _newPasswordController,
                       enabled: !_isUpdatingPassword,
                       obscureText: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Nueva contraseña',
+                      decoration: InputDecoration(
+                        labelText: strings.t('Nueva contraseña'),
                         border: OutlineInputBorder(),
                       ),
                       validator: (v) => (v == null || v.length < 6)
-                          ? 'Mínimo 6 caracteres'
+                          ? strings.t('Mínimo 6 caracteres')
                           : null,
                     ),
                     const SizedBox(height: 12),
@@ -277,12 +282,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       controller: _confirmPasswordController,
                       enabled: !_isUpdatingPassword,
                       obscureText: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Confirmar nueva contraseña',
+                      decoration: InputDecoration(
+                        labelText: strings.t('Confirmar nueva contraseña'),
                         border: OutlineInputBorder(),
                       ),
                       validator: (v) => v != _newPasswordController.text
-                          ? 'Las contraseñas no coinciden'
+                          ? strings.t('Las contraseñas no coinciden')
                           : null,
                     ),
                     const SizedBox(height: 12),
@@ -294,7 +299,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               height: 18,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : const Text('Actualizar contraseña'),
+                          : Text(strings.t('Actualizar contraseña')),
                     ),
                   ],
                 ),
@@ -313,7 +318,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               );
             },
             icon: const Icon(Icons.verified_outlined),
-            label: const Text('Verificar certificado'),
+            label: Text(strings.t('Verificar certificado')),
           ),
           const SizedBox(height: 12),
           FilledButton.icon(
@@ -324,7 +329,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               padding: const EdgeInsets.symmetric(vertical: 14),
             ),
             icon: const Icon(Icons.logout),
-            label: const Text('Cerrar sesión'),
+            label: Text(strings.t('Cerrar sesión')),
           ),
         ],
       ),

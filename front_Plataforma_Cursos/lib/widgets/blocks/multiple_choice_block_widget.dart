@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../core/locale_controller.dart';
 import '../../models/multiple_choice_block_content.dart';
 
 class MultipleChoiceBlockWidget extends StatefulWidget {
@@ -147,7 +148,7 @@ class _MultipleChoiceBlockWidgetState extends State<MultipleChoiceBlockWidget>
           ),
           const SizedBox(height: 4),
           Text(
-            isMulti ? 'Selecciona todas las correctas' : 'Selecciona una opción',
+            LocaleController.instance.strings.t(isMulti ? 'Selecciona todas las correctas' : 'Selecciona una opción'),
             style: theme.textTheme.bodySmall?.copyWith(
               color: colorScheme.onSurfaceVariant,
             ),
@@ -261,11 +262,11 @@ class _MultipleChoiceBlockWidgetState extends State<MultipleChoiceBlockWidget>
                   ? OutlinedButton.icon(
                       onPressed: _retry,
                       icon: const Icon(Icons.refresh),
-                      label: const Text('Reintentar'),
+                      label: Text(LocaleController.instance.strings.t('Reintentar')),
                     )
                   : FilledButton(
                       onPressed: _selectedIds.isEmpty ? null : _verify,
-                      child: const Text('Verificar respuesta'),
+                      child: Text(LocaleController.instance.strings.t('Verificar respuesta')),
                     ),
             ),
           ],
