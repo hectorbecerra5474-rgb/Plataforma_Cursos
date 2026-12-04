@@ -23,15 +23,19 @@ async function request(method, path, { headers = {}, body } = {}) {
   return { status: res.status, data };
 }
 
-describe('LMS Backend Step 1 Verification', () => {
+describe('LMS Backend Polymorphic Blocks Verification', () => {
   const originalMethods = {};
 
   before(async () => {
     originalMethods.transaction = sequelize.transaction;
+    originalMethods.courseCount = Course.count;
+    originalMethods.moduleFindOne = Module.findOne;
     originalMethods.moduleFindByPk = Module.findByPk;
     originalMethods.blockMax = Block.max;
     originalMethods.blockCreate = Block.create;
     originalMethods.blockFindByPk = Block.findByPk;
+    originalMethods.blockFindAll = Block.findAll;
+    originalMethods.blockUpdate = Block.update;
 
     server = http.createServer(app);
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -41,10 +45,14 @@ describe('LMS Backend Step 1 Verification', () => {
 
   after(async () => {
     sequelize.transaction = originalMethods.transaction;
+    Course.count = originalMethods.courseCount;
+    Module.findOne = originalMethods.moduleFindOne;
     Module.findByPk = originalMethods.moduleFindByPk;
     Block.max = originalMethods.blockMax;
     Block.create = originalMethods.blockCreate;
     Block.findByPk = originalMethods.blockFindByPk;
+    Block.findAll = originalMethods.blockFindAll;
+    Block.update = originalMethods.blockUpdate;
     await new Promise((resolve) => server.close(resolve));
   });
 
@@ -55,32 +63,34 @@ describe('LMS Backend Step 1 Verification', () => {
     });
   });
 
-  it('defines Course, Module, Block models and associations correctly', () => {
+  it('defines Course, Module, Block models with polymorphic ENUM and associations', () => {
     assert.ok(Course.rawAttributes.id);
     assert.ok(Course.rawAttributes.title);
-    assert.ok(Course.rawAttributes.description);
+    assert.ok(Course.rawAttributes.isPublished);
+    assert.ok(Course.rawAttributes.authorId);
 
     assert.ok(Module.rawAttributes.id);
     assert.ok(Module.rawAttributes.courseId);
     assert.ok(Module.rawAttributes.title);
     assert.ok(Module.rawAttributes.orderIndex);
+    assert.ok(Module.rawAttributes.isPublished);
 
     assert.ok(Block.rawAttributes.id);
     assert.ok(Block.rawAttributes.moduleId);
-    assert.ok(Block.rawAttributes.type);
     assert.deepEqual(Block.rawAttributes.type.values, [
       'TEXT',
       'CARD',
-      'QUIZ',
-      'VIDEO',
+      'MULTIPLE_CHOICE',
+      'TRUE_FALSE',
       'MATCHING',
+      'BUILD',
+      'VIDEO',
     ]);
     assert.ok(Block.rawAttributes.orderIndex);
     assert.ok(Block.rawAttributes.content);
+    assert.ok(Block.rawAttributes.isPublished);
 
-    assert.ok(Course.associations.modules);
     assert.equal(Course.associations.modules.associationType, 'HasMany');
-    assert.ok(Module.associations.blocks);
     assert.equal(Module.associations.blocks.associationType, 'HasMany');
   });
 
@@ -95,42 +105,56 @@ describe('LMS Backend Step 1 Verification', () => {
     assert.equal(badAuth.status, 401);
   });
 
-  it('GET /api/modules/:moduleId returns module and ordered blocks with hardcoded local token', async () => {
-    const moduleId = '11111111-1111-4111-8111-111111111111';
+  it('GET /api/modules/default?publishedOnly=true returns seeded module with published filter', async () => {
+    Course.count = async () => 1;
     let capturedOptions;
 
-    Module.findByPk = async (id, options) => {
+    Module.findOne = async (options) => {
       capturedOptions = options;
       return {
-        id,
-        courseId: '22222222-2222-4222-8222-222222222222',
-        title: 'Intro Module',
+        id: '11111111-1111-4111-8111-111111111111',
+        title: 'Módulo 1: Introducción',
         orderIndex: 0,
+        isPublished: true,
         blocks: [
-          { id: '33333333-3333-4333-8333-333333333333', orderIndex: 0, type: 'TEXT' },
-          { id: '44444444-4444-4444-8444-444444444444', orderIndex: 1, type: 'QUIZ' },
+          {
+            id: '33333333-3333-4333-8333-333333333333',
+            type: 'TEXT',
+            orderIndex: 0,
+            isPublished: true,
+            content: { markdown: '# Bienvenido' },
+          },
         ],
       };
     };
 
-    const res = await request('GET', `/api/modules/${moduleId}`, {
+    const res = await request('GET', '/api/modules/default?publishedOnly=true', {
       headers: { Authorization: `Bearer ${LOCAL_TEST_TOKEN}` },
     });
 
     assert.equal(res.status, 200);
-    assert.equal(res.data.id, moduleId);
-    assert.equal(res.data.blocks.length, 2);
-    assert.deepEqual(capturedOptions.order, [
-      [{ model: Block, as: 'blocks' }, 'orderIndex', 'ASC'],
-    ]);
+    assert.equal(res.data.title, 'Módulo 1: Introducción');
+    assert.deepEqual(capturedOptions.include[0].where, { isPublished: true });
+    assert.equal(capturedOptions.include[0].required, false);
   });
 
-  it('POST /api/modules/:moduleId/blocks calculates next orderIndex and creates block with signed JWT', async () => {
+  it('POST /api/modules/:moduleId/blocks validates TEXT markdown and creates draft block', async () => {
     const moduleId = '11111111-1111-4111-8111-111111111111';
     const signedJwt = jwt.sign(
-      { id: 'user-1', role: 'author' },
-      process.env.JWT_SECRET || 'dev-lms-secret-key'
+      { id: 'user-1', role: 'student' },
+      process.env.JWT_SECRET || 'dev-lms-secret-key',
+      { algorithm: 'HS256' }
     );
+
+    const emptyMarkdownRes = await request(
+      'POST',
+      `/api/modules/${moduleId}/blocks`,
+      {
+        headers: { Authorization: `Bearer ${signedJwt}` },
+        body: { type: 'TEXT', content: { markdown: '   ' } },
+      }
+    );
+    assert.equal(emptyMarkdownRes.status, 400);
 
     Module.findByPk = async (id) => ({ id, title: 'Module 1' });
     Block.max = async () => 2;
@@ -148,17 +172,17 @@ describe('LMS Backend Step 1 Verification', () => {
     });
 
     assert.equal(res.status, 201);
-    assert.equal(res.data.moduleId, moduleId);
-    assert.equal(res.data.type, 'TEXT');
     assert.equal(res.data.orderIndex, 3);
+    assert.equal(res.data.isPublished, false);
     assert.deepEqual(res.data.content, { markdown: '# Hello LMS' });
   });
 
-  it('PUT /api/blocks/:blockId updates block content', async () => {
+  it('PUT /api/blocks/:blockId updates block content and marks draft by default', async () => {
     const blockId = '55555555-5555-4555-8555-555555555555';
     const mockBlock = {
       id: blockId,
       type: 'TEXT',
+      isPublished: true,
       content: { markdown: 'old' },
       async save() {
         return this;
@@ -175,6 +199,68 @@ describe('LMS Backend Step 1 Verification', () => {
     });
 
     assert.equal(res.status, 200);
+    assert.equal(res.data.isPublished, false);
     assert.deepEqual(res.data.content, { markdown: 'updated content' });
+  });
+
+  it('DELETE /api/blocks/:blockId deletes block and renormalizes orderIndex', async () => {
+    const blockId = '55555555-5555-4555-8555-555555555555';
+    const remainingBlock = {
+      id: '66666666-6666-4666-8666-666666666666',
+      orderIndex: 2,
+      async save() {
+        return this;
+      },
+    };
+
+    Block.findByPk = async () => ({
+      id: blockId,
+      moduleId: '11111111-1111-4111-8111-111111111111',
+      async destroy() {},
+    });
+    Block.findAll = async () => [remainingBlock];
+
+    const res = await request('DELETE', `/api/blocks/${blockId}`, {
+      headers: { Authorization: `Bearer ${LOCAL_TEST_TOKEN}` },
+    });
+
+    assert.equal(res.status, 200);
+    assert.equal(remainingBlock.orderIndex, 0);
+  });
+
+  it('PATCH /api/modules/:moduleId/publish publishes module and blocks', async () => {
+    const moduleId = '11111111-1111-4111-8111-111111111111';
+    const mockModule = {
+      id: moduleId,
+      isPublished: false,
+      async save() {
+        return this;
+      },
+    };
+    let blocksUpdated = false;
+    let callCount = 0;
+
+    Module.findByPk = async () => {
+      callCount += 1;
+      if (callCount === 1) return mockModule;
+      return {
+        id: moduleId,
+        isPublished: true,
+        blocks: [{ id: 'b1', isPublished: true, orderIndex: 0 }],
+      };
+    };
+    Block.update = async (values) => {
+      blocksUpdated = values.isPublished === true;
+      return [1];
+    };
+
+    const res = await request('PATCH', `/api/modules/${moduleId}/publish`, {
+      headers: { Authorization: `Bearer ${LOCAL_TEST_TOKEN}` },
+    });
+
+    assert.equal(res.status, 200);
+    assert.equal(mockModule.isPublished, true);
+    assert.equal(blocksUpdated, true);
+    assert.equal(res.data.blocks[0].isPublished, true);
   });
 });

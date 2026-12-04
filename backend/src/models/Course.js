@@ -20,6 +20,21 @@ const Course = sequelize.define(
       type: DataTypes.TEXT,
       allowNull: true,
     },
+    isPublished: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
+    authorId: {
+      type: DataTypes.UUID,
+      allowNull: true,
+      references: {
+        model: 'users',
+        key: 'id',
+      },
+      onDelete: 'SET NULL',
+      onUpdate: 'CASCADE',
+    },
   },
   {
     tableName: 'courses',

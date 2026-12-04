@@ -2,6 +2,7 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const { sequelize } = require('./src/models');
+const { ensureDefaultCourseSeed } = require('./src/seed/defaultCourseSeed');
 const authRoutes = require('./src/routes/authRoutes');
 const moduleRoutes = require('./src/routes/moduleRoutes');
 const blockRoutes = require('./src/routes/blockRoutes');
@@ -45,6 +46,7 @@ async function startServer() {
     if (process.env.DB_SYNC !== 'false') {
       await sequelize.sync();
       console.log('Sequelize models synchronized.');
+      await ensureDefaultCourseSeed();
     }
 
     app.listen(PORT, () => {

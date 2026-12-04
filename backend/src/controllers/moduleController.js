@@ -1,25 +1,65 @@
 const { sequelize, Module, Block } = require('../models');
-const { isValidUuid, isPlainObject } = require('../utils/validators');
+const { ensureDefaultCourseSeed } = require('../seed/defaultCourseSeed');
+const { isValidUuid, validateBlockContent } = require('../utils/validators');
+
+function buildModuleInclude(publishedOnly) {
+  const blockInclude = {
+    model: Block,
+    as: 'blocks',
+    required: false,
+  };
+
+  if (publishedOnly) {
+    blockInclude.where = { isPublished: true };
+  }
+
+  return [blockInclude];
+}
 
 /**
- * GET /api/modules/:moduleId
- * Returns a module and all of its blocks ordered by orderIndex ascending.
+ * GET /api/modules/default?publishedOnly=true
+ * Returns the first demo module (seeding if needed) with its blocks ordered by orderIndex ASC.
+ */
+async function getDefaultModule(req, res, next) {
+  try {
+    const publishedOnly = req.query.publishedOnly === 'true';
+
+    await ensureDefaultCourseSeed();
+
+    const moduleRecord = await Module.findOne({
+      include: buildModuleInclude(publishedOnly),
+      order: [
+        ['orderIndex', 'ASC'],
+        ['createdAt', 'ASC'],
+        [{ model: Block, as: 'blocks' }, 'orderIndex', 'ASC'],
+      ],
+    });
+
+    if (!moduleRecord) {
+      return res.status(404).json({ error: 'Default module not found' });
+    }
+
+    return res.status(200).json(moduleRecord);
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * GET /api/modules/:moduleId?publishedOnly=true
+ * Returns a module and all (or only published) blocks ordered by orderIndex ASC.
  */
 async function getModuleById(req, res, next) {
   try {
     const { moduleId } = req.params;
+    const publishedOnly = req.query.publishedOnly === 'true';
 
     if (!isValidUuid(moduleId)) {
       return res.status(400).json({ error: 'Invalid moduleId UUID format' });
     }
 
     const moduleRecord = await Module.findByPk(moduleId, {
-      include: [
-        {
-          model: Block,
-          as: 'blocks',
-        },
-      ],
+      include: buildModuleInclude(publishedOnly),
       order: [[{ model: Block, as: 'blocks' }, 'orderIndex', 'ASC']],
     });
 
@@ -35,7 +75,7 @@ async function getModuleById(req, res, next) {
 
 /**
  * POST /api/modules/:moduleId/blocks
- * Creates a new block at the next sequential orderIndex for the given module.
+ * Creates a new draft block at the next sequential orderIndex for the given module.
  */
 async function createModuleBlock(req, res, next) {
   const transaction = await sequelize.transaction();
@@ -56,11 +96,10 @@ async function createModuleBlock(req, res, next) {
       });
     }
 
-    if (!isPlainObject(content)) {
+    const contentError = validateBlockContent(type, content);
+    if (contentError) {
       await transaction.rollback();
-      return res.status(400).json({
-        error: 'Invalid content: must be a JSON object',
-      });
+      return res.status(400).json({ error: contentError });
     }
 
     const moduleRecord = await Module.findByPk(moduleId, { transaction });
@@ -85,6 +124,7 @@ async function createModuleBlock(req, res, next) {
         type,
         orderIndex: nextOrderIndex,
         content,
+        isPublished: false,
       },
       { transaction }
     );
@@ -97,7 +137,52 @@ async function createModuleBlock(req, res, next) {
   }
 }
 
+/**
+ * PATCH /api/modules/:moduleId/publish
+ * Publishes the module and all of its blocks atomically, returning the updated module.
+ */
+async function publishModule(req, res, next) {
+  const transaction = await sequelize.transaction();
+
+  try {
+    const { moduleId } = req.params;
+
+    if (!isValidUuid(moduleId)) {
+      await transaction.rollback();
+      return res.status(400).json({ error: 'Invalid moduleId UUID format' });
+    }
+
+    const moduleRecord = await Module.findByPk(moduleId, { transaction });
+    if (!moduleRecord) {
+      await transaction.rollback();
+      return res.status(404).json({ error: 'Module not found' });
+    }
+
+    moduleRecord.isPublished = true;
+    await moduleRecord.save({ transaction });
+
+    await Block.update(
+      { isPublished: true },
+      { where: { moduleId }, transaction }
+    );
+
+    await transaction.commit();
+
+    const updatedModule = await Module.findByPk(moduleId, {
+      include: buildModuleInclude(false),
+      order: [[{ model: Block, as: 'blocks' }, 'orderIndex', 'ASC']],
+    });
+
+    return res.status(200).json(updatedModule);
+  } catch (err) {
+    await transaction.rollback();
+    return next(err);
+  }
+}
+
 module.exports = {
+  getDefaultModule,
   getModuleById,
   createModuleBlock,
+  publishModule,
 };

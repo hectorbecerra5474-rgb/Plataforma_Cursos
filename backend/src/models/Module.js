@@ -31,10 +31,20 @@ const Module = sequelize.define(
       allowNull: false,
       defaultValue: 0,
     },
+    isPublished: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
   },
   {
     tableName: 'modules',
     timestamps: true,
+    indexes: [
+      {
+        fields: ['courseId', 'orderIndex'],
+      },
+    ],
   }
 );
 

@@ -1,9 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'core/api_client.dart';
-import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
+import 'screens/module_view_screen.dart';
 import 'services/auth_service.dart';
+import 'services/module_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -21,6 +22,7 @@ class PlataformaCursosApp extends StatefulWidget {
 class _PlataformaCursosAppState extends State<PlataformaCursosApp> {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   late final AuthService _authService;
+  late final ModuleService _moduleService;
   AuthUser? _currentUser;
   bool _checkingSession = true;
 
@@ -29,6 +31,7 @@ class _PlataformaCursosAppState extends State<PlataformaCursosApp> {
     super.initState();
     final apiClient = ApiClient(onUnauthorized: _handleUnauthorized);
     _authService = AuthService(apiClient: apiClient);
+    _moduleService = ModuleService(apiClient: apiClient);
     _restoreSession();
   }
 
@@ -76,8 +79,9 @@ class _PlataformaCursosAppState extends State<PlataformaCursosApp> {
               body: Center(child: CircularProgressIndicator()),
             )
           : _currentUser != null
-              ? HomeScreen(
+              ? ModuleViewScreen(
                   user: _currentUser!,
+                  moduleService: _moduleService,
                   onLogout: _handleLogout,
                 )
               : LoginScreen(

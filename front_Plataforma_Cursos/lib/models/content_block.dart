@@ -1,0 +1,81 @@
+import 'block_type.dart';
+
+class TextBlockContent {
+  final String markdown;
+
+  const TextBlockContent({required this.markdown});
+
+  factory TextBlockContent.fromJson(Map<String, dynamic> json) {
+    return TextBlockContent(
+      markdown: json['markdown']?.toString() ?? '',
+    );
+  }
+
+  Map<String, dynamic> toJson() => {'markdown': markdown};
+}
+
+class ContentBlock {
+  final String id;
+  final String moduleId;
+  final BlockType type;
+  final int orderIndex;
+  final Map<String, dynamic> content;
+  final bool isPublished;
+
+  const ContentBlock({
+    required this.id,
+    required this.moduleId,
+    required this.type,
+    required this.orderIndex,
+    required this.content,
+    required this.isPublished,
+  });
+
+  TextBlockContent? get textContent {
+    if (type != BlockType.text) return null;
+    return TextBlockContent.fromJson(content);
+  }
+
+  factory ContentBlock.fromJson(Map<String, dynamic> json) {
+    final rawContent = json['content'];
+    return ContentBlock(
+      id: json['id']?.toString() ?? '',
+      moduleId: json['moduleId']?.toString() ?? '',
+      type: BlockType.fromApiString(json['type']?.toString()),
+      orderIndex: (json['orderIndex'] as num?)?.toInt() ?? 0,
+      content: rawContent is Map<String, dynamic>
+          ? Map<String, dynamic>.from(rawContent)
+          : <String, dynamic>{},
+      isPublished: json['isPublished'] == true,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'moduleId': moduleId,
+      'type': type.toApiString(),
+      'orderIndex': orderIndex,
+      'content': content,
+      'isPublished': isPublished,
+    };
+  }
+
+  ContentBlock copyWith({
+    String? id,
+    String? moduleId,
+    BlockType? type,
+    int? orderIndex,
+    Map<String, dynamic>? content,
+    bool? isPublished,
+  }) {
+    return ContentBlock(
+      id: id ?? this.id,
+      moduleId: moduleId ?? this.moduleId,
+      type: type ?? this.type,
+      orderIndex: orderIndex ?? this.orderIndex,
+      content: content ?? Map<String, dynamic>.from(this.content),
+      isPublished: isPublished ?? this.isPublished,
+    );
+  }
+}

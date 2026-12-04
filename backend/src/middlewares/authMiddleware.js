@@ -39,7 +39,28 @@ function authenticateJWT(req, res, next) {
   }
 }
 
+const EDITOR_ROLES = ['instructor', 'admin'];
+
+/**
+ * Allows write operations for any authenticated user when ALLOW_DEMO_EDITOR !== 'false'.
+ * Otherwise restricts writes to instructor or admin roles.
+ */
+function requireEditorAccess(req, res, next) {
+  if (process.env.ALLOW_DEMO_EDITOR !== 'false') {
+    return next();
+  }
+
+  if (EDITOR_ROLES.includes(req.user?.role)) {
+    return next();
+  }
+
+  return res.status(403).json({
+    error: 'Forbidden: Instructor or admin role required',
+  });
+}
+
 module.exports = {
   authenticateJWT,
+  requireEditorAccess,
   LOCAL_TEST_TOKEN,
 };

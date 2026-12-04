@@ -5,6 +5,15 @@ const Block = require('./Block');
 const User = require('./User');
 
 // Associations
+User.hasMany(Course, {
+  foreignKey: 'authorId',
+  as: 'courses',
+});
+Course.belongsTo(User, {
+  foreignKey: 'authorId',
+  as: 'author',
+});
+
 Course.hasMany(Module, {
   foreignKey: 'courseId',
   as: 'modules',

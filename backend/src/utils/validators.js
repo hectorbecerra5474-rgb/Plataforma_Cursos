@@ -15,7 +15,40 @@ function isPlainObject(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/**
+ * Validates block content schema based on its polymorphic type.
+ * Returns null when valid, or a descriptive error message string when invalid.
+ */
+function validateBlockContent(type, content) {
+  if (!isPlainObject(content)) {
+    return 'Invalid content: must be a JSON object';
+  }
+
+  switch (type) {
+    case 'TEXT':
+      if (
+        typeof content.markdown !== 'string' ||
+        content.markdown.trim().length === 0
+      ) {
+        return 'Invalid TEXT block content: markdown must be a non-empty string';
+      }
+      return null;
+
+    case 'CARD':
+    case 'MULTIPLE_CHOICE':
+    case 'TRUE_FALSE':
+    case 'MATCHING':
+    case 'BUILD':
+    case 'VIDEO':
+      return null;
+
+    default:
+      return `Unsupported block type: ${type}`;
+  }
+}
+
 module.exports = {
   isValidUuid,
   isPlainObject,
+  validateBlockContent,
 };
