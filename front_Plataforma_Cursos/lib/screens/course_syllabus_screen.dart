@@ -162,6 +162,7 @@ class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
           moduleId: item.id,
           isExam: item.isExam,
           passingScore: item.passingScore,
+          canEdit: _isAuthor,
           onLogout: widget.onLogout,
         ),
       ),

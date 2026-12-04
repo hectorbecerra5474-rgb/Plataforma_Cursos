@@ -16,6 +16,7 @@ class ModuleViewScreen extends StatefulWidget {
   final String? moduleId;
   final bool isExam;
   final int passingScore;
+  final bool canEdit;
   final VoidCallback onLogout;
 
   const ModuleViewScreen({
@@ -26,6 +27,7 @@ class ModuleViewScreen extends StatefulWidget {
     this.moduleId,
     this.isExam = false,
     this.passingScore = 100,
+    this.canEdit = false,
     required this.onLogout,
   });
 
@@ -108,7 +110,7 @@ class _ModuleViewScreenState extends State<ModuleViewScreen> {
 
   Future<void> _openEditor() async {
     final module = _module;
-    if (module == null) return;
+    if (module == null || !widget.canEdit) return;
 
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -299,7 +301,7 @@ class _ModuleViewScreenState extends State<ModuleViewScreen> {
       appBar: AppBar(
         title: Text(_module?.title ?? 'Módulo'),
         actions: [
-          if (_module != null)
+          if (_module != null && widget.canEdit)
             TextButton.icon(
               onPressed: _openEditor,
               icon: const Icon(Icons.edit_note),
@@ -372,14 +374,16 @@ class _ModuleViewScreenState extends State<ModuleViewScreen> {
               textAlign: TextAlign.center,
               style: theme.textTheme.titleMedium,
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Usa "Editar módulo" para agregar y publicar contenido.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+            if (widget.canEdit) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Usa "Editar módulo" para agregar y publicar contenido.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
-            ),
+            ],
           ],
         ),
       );
