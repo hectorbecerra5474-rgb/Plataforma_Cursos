@@ -4,6 +4,7 @@ const Module = require('./Module');
 const Block = require('./Block');
 const User = require('./User');
 const UserModuleProgress = require('./UserModuleProgress');
+const Certificate = require('./Certificate');
 
 // Associations
 User.hasMany(Course, {
@@ -55,6 +56,26 @@ UserModuleProgress.belongsTo(Module, {
   as: 'module',
 });
 
+User.hasMany(Certificate, {
+  foreignKey: 'userId',
+  as: 'certificates',
+  onDelete: 'CASCADE',
+});
+Certificate.belongsTo(User, {
+  foreignKey: 'userId',
+  as: 'user',
+});
+
+Course.hasMany(Certificate, {
+  foreignKey: 'courseId',
+  as: 'certificates',
+  onDelete: 'CASCADE',
+});
+Certificate.belongsTo(Course, {
+  foreignKey: 'courseId',
+  as: 'course',
+});
+
 module.exports = {
   sequelize,
   Course,
@@ -62,4 +83,5 @@ module.exports = {
   Block,
   User,
   UserModuleProgress,
+  Certificate,
 };

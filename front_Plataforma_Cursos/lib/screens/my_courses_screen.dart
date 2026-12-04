@@ -109,18 +109,34 @@ class _MyCoursesScreenState extends State<MyCoursesScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: SegmentedButton<_MyCoursesFilter>(
+              showSelectedIcon: false,
               segments: const [
                 ButtonSegment<_MyCoursesFilter>(
                   value: _MyCoursesFilter.active,
-                  label: Text('Activos'),
+                  label: Text(
+                    'Activos',
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12),
+                  ),
                 ),
                 ButtonSegment<_MyCoursesFilter>(
                   value: _MyCoursesFilter.completed,
-                  label: Text('Completados'),
+                  label: Text(
+                    'Completados',
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12),
+                  ),
                 ),
                 ButtonSegment<_MyCoursesFilter>(
                   value: _MyCoursesFilter.acquired,
-                  label: Text('Adquiridos'),
+                  label: Text(
+                    'Adquiridos',
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12),
+                  ),
                 ),
               ],
               selected: {_filter},

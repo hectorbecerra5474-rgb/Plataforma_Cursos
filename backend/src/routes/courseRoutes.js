@@ -12,6 +12,7 @@ const {
   createCourseModule,
   reorderCourseModules,
 } = require('../controllers/courseController');
+const { issueOrGetCertificate } = require('../controllers/certificateController');
 
 const router = express.Router();
 
@@ -28,5 +29,6 @@ router.patch(
   requireEditorAccess,
   reorderCourseModules
 );
+router.post('/:courseId/certificate', issueOrGetCertificate);
 
 module.exports = router;

@@ -6,6 +6,7 @@ const { ensureDefaultCourseSeed } = require('./src/seed/defaultCourseSeed');
 const authRoutes = require('./src/routes/authRoutes');
 const userRoutes = require('./src/routes/userRoutes');
 const courseRoutes = require('./src/routes/courseRoutes');
+const certificateRoutes = require('./src/routes/certificateRoutes');
 const moduleRoutes = require('./src/routes/moduleRoutes');
 const blockRoutes = require('./src/routes/blockRoutes');
 
@@ -22,6 +23,9 @@ app.get('/health', (_req, res) => {
 
 // Public & protected auth routes
 app.use('/api/auth', authRoutes);
+
+// Protected & public certificate verification routes
+app.use('/api/certificates', certificateRoutes);
 
 // Protected LMS API routes
 app.use('/api/users', userRoutes);

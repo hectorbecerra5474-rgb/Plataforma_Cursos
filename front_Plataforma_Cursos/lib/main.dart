@@ -4,6 +4,7 @@ import 'core/api_client.dart';
 import 'screens/login_screen.dart';
 import 'screens/main_shell_screen.dart';
 import 'services/auth_service.dart';
+import 'services/certificate_service.dart';
 import 'services/course_service.dart';
 import 'services/module_service.dart';
 import 'services/user_service.dart';
@@ -27,6 +28,7 @@ class _PlataformaCursosAppState extends State<PlataformaCursosApp> {
   late final UserService _userService;
   late final CourseService _courseService;
   late final ModuleService _moduleService;
+  late final CertificateService _certificateService;
   AuthUser? _currentUser;
   bool _checkingSession = true;
 
@@ -38,6 +40,7 @@ class _PlataformaCursosAppState extends State<PlataformaCursosApp> {
     _userService = UserService(apiClient: apiClient);
     _courseService = CourseService(apiClient: apiClient);
     _moduleService = ModuleService(apiClient: apiClient);
+    _certificateService = CertificateService(apiClient: apiClient);
     _restoreSession();
   }
 
@@ -91,6 +94,7 @@ class _PlataformaCursosAppState extends State<PlataformaCursosApp> {
                   userService: _userService,
                   courseService: _courseService,
                   moduleService: _moduleService,
+                  certificateService: _certificateService,
                   onUserUpdated: (updated) =>
                       setState(() => _currentUser = updated),
                   onLogout: _handleLogout,

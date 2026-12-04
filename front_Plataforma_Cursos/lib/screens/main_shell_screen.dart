@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../services/auth_service.dart';
+import '../services/certificate_service.dart';
 import '../services/course_service.dart';
 import '../services/module_service.dart';
 import '../services/user_service.dart';
@@ -14,6 +15,7 @@ class MainShellScreen extends StatefulWidget {
   final UserService userService;
   final CourseService courseService;
   final ModuleService moduleService;
+  final CertificateService certificateService;
   final ValueChanged<AuthUser> onUserUpdated;
   final VoidCallback onLogout;
 
@@ -24,6 +26,7 @@ class MainShellScreen extends StatefulWidget {
     required this.userService,
     required this.courseService,
     required this.moduleService,
+    required this.certificateService,
     required this.onUserUpdated,
     required this.onLogout,
   });
@@ -67,6 +70,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
         body = ProfileScreen(
           user: widget.user,
           authService: widget.authService,
+          certificateService: widget.certificateService,
           onUserUpdated: widget.onUserUpdated,
           onLogout: widget.onLogout,
         );

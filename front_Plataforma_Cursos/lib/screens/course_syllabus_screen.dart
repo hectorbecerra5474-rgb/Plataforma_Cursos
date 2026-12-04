@@ -2,8 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import '../models/course_detail.dart';
 import '../models/course_module.dart';
 import '../services/auth_service.dart';
+import '../services/certificate_service.dart';
 import '../services/course_service.dart';
 import '../services/module_service.dart';
+import 'certificate_screen.dart';
 import 'module_editor_screen.dart';
 import 'module_view_screen.dart';
 
@@ -31,6 +33,7 @@ class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
   CourseDetail? _course;
   bool _isLoading = true;
   bool _isMutating = false;
+  bool _isIssuingCertificate = false;
   late bool _editorBypassLocks;
   String? _errorMessage;
 
@@ -196,6 +199,30 @@ class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
       _showSnackBar(e.message, isError: true);
     } finally {
       if (mounted) setState(() => _isMutating = false);
+    }
+  }
+
+  Future<void> _openCertificate() async {
+    if (_isIssuingCertificate) return;
+    setState(() => _isIssuingCertificate = true);
+
+    try {
+      final certService = CertificateService(
+        apiClient: widget.courseService.apiClient,
+      );
+      final cert = await certService.issueOrGetCertificate(widget.courseId);
+      if (!mounted) return;
+      setState(() => _isIssuingCertificate = false);
+
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => CertificateScreen(certificate: cert),
+        ),
+      );
+    } on CertificateServiceException catch (e) {
+      if (!mounted) return;
+      setState(() => _isIssuingCertificate = false);
+      _showSnackBar(e.message, isError: true);
     }
   }
 
@@ -464,6 +491,21 @@ class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
                     minHeight: 8,
                     borderRadius: BorderRadius.circular(6),
                   ),
+                  if (totalCount > 0 && completedCount >= totalCount) ...[
+                    const SizedBox(height: 14),
+                    FilledButton.icon(
+                      onPressed:
+                          _isIssuingCertificate ? null : _openCertificate,
+                      icon: _isIssuingCertificate
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.workspace_premium),
+                      label: const Text('Obtener / Ver Certificado'),
+                    ),
+                  ],
                 ],
               ),
             ),

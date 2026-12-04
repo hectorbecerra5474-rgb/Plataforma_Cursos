@@ -1,12 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plataforma_cursos_app/models/block_type.dart';
+import 'package:plataforma_cursos_app/models/certificate_model.dart';
 import 'package:plataforma_cursos_app/models/content_block.dart';
 import 'package:plataforma_cursos_app/models/course_detail.dart';
 import 'package:plataforma_cursos_app/models/course_module.dart';
 import 'package:plataforma_cursos_app/models/course_summary.dart';
 import 'package:plataforma_cursos_app/models/video_block_content.dart';
 import 'package:plataforma_cursos_app/widgets/blocks/block_renderer_widget.dart';
+import 'package:plataforma_cursos_app/widgets/social_share_card_dialog.dart';
 
 void main() {
   testWidgets('BlockRendererWidget renders TEXT markdown block',
@@ -350,5 +352,51 @@ void main() {
     expect(paidCompleted.isEnrolled, true);
     expect(paidCompleted.isCompleted, true);
     expect(paidCompleted.isPaid, true);
+  });
+
+  test('CourseCertificate and CertificateVerificationResult parse JSON properly', () {
+    final hash = '0x${'b' * 64}';
+    final cert = CourseCertificate.fromJson({
+      'id': 'cert-1',
+      'certificateHash': hash,
+      'issuedAt': '2026-12-03T18:00:00.000Z',
+      'studentName': 'hector',
+      'courseTitle': 'Lógica Matemática',
+      'networkStatus': 'Simulated Ethereum SHA-256 Registry',
+    });
+
+    expect(cert.certificateHash, hash);
+    expect(cert.studentName, 'hector');
+    expect(cert.courseTitle, 'Lógica Matemática');
+
+    final verified = CertificateVerificationResult.fromJson({
+      'verified': true,
+      'certificateHash': hash,
+      'studentName': 'hector',
+      'courseTitle': 'Lógica Matemática',
+      'registry': 'Neon Ledger (Ethereum-ready SHA-256)',
+    });
+    expect(verified.verified, true);
+    expect(verified.registry, 'Neon Ledger (Ethereum-ready SHA-256)');
+  });
+
+  testWidgets('SocialShareCardDialog renders without bottom overflow',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SocialShareCardDialog(
+            badgeTitle: '¡Logro desbloqueado!',
+            highlightText: 'Aprendiz Constante',
+            subtitle: 'Termina 3 módulos o exámenes en la plataforma',
+            username: 'hector_dev',
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('¡Logro desbloqueado!'), findsOneWidget);
+    expect(find.text('@hector_dev'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import '../services/auth_service.dart';
+import '../services/certificate_service.dart';
+import 'verify_certificate_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final AuthUser user;
   final AuthService authService;
+  final CertificateService certificateService;
   final ValueChanged<AuthUser> onUserUpdated;
   final VoidCallback onLogout;
 
@@ -11,6 +14,7 @@ class ProfileScreen extends StatefulWidget {
     super.key,
     required this.user,
     required this.authService,
+    required this.certificateService,
     required this.onUserUpdated,
     required this.onLogout,
   });
@@ -299,9 +303,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           const SizedBox(height: 16),
           OutlinedButton.icon(
-            onPressed: () => _showSnackBar(
-              'Verificación de certificados disponible en Paso 5B.',
-            ),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => VerifyCertificateScreen(
+                    certificateService: widget.certificateService,
+                  ),
+                ),
+              );
+            },
             icon: const Icon(Icons.verified_outlined),
             label: const Text('Verificar certificado'),
           ),
