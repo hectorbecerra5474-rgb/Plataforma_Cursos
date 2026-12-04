@@ -1,5 +1,10 @@
 const { Op } = require('sequelize');
-const { Course, Module, UserModuleProgress } = require('../models');
+const {
+  Course,
+  Module,
+  UserModuleProgress,
+  CoursePurchase,
+} = require('../models');
 const { isValidUuid } = require('../utils/validators');
 
 async function getCompletedModuleSet(userId) {
@@ -46,6 +51,18 @@ async function getMyCourses(req, res, next) {
     });
 
     const completedSet = await getCompletedModuleSet(userId);
+    let purchasedSet = new Set();
+    if (validUser && courses.length > 0) {
+      const purchases = await CoursePurchase.findAll({
+        where: {
+          userId,
+          courseId: courses.map((c) => c.id),
+          status: 'succeeded',
+        },
+        attributes: ['courseId'],
+      });
+      purchasedSet = new Set(purchases.map((p) => p.courseId));
+    }
 
     const result = courses.map((course) => {
       const publishedModules = course.modules || [];
@@ -55,8 +72,14 @@ async function getMyCourses(req, res, next) {
       ).length;
       const isCompleted = totalModules > 0 && completedModules >= totalModules;
       const isPaid = Number(course.price) > 0;
+      const isPurchased =
+        !isPaid ||
+        (validUser && course.authorId === userId) ||
+        purchasedSet.has(course.id);
       const isEnrolled =
-        completedModules > 0 || (validUser && course.authorId === userId);
+        completedModules > 0 ||
+        (validUser && course.authorId === userId) ||
+        (isPaid && purchasedSet.has(course.id));
 
       return {
         id: course.id,
@@ -66,6 +89,7 @@ async function getMyCourses(req, res, next) {
         promoVideoUrl: course.promoVideoUrl,
         price: Number(course.price) || 0,
         isPublished: course.isPublished === true,
+        isPurchased,
         authorId: course.authorId,
         totalModules,
         completedModules,

@@ -5,6 +5,10 @@ class TrueFalseBlockWidget extends StatefulWidget {
   final TrueFalseBlockContent content;
   final bool examMode;
   final bool examSubmitted;
+  final bool? selectedAnswer;
+  final bool? isSubmitted;
+  final bool? isLocked;
+  final ValueChanged<bool?>? onSelectionChanged;
   final ValueChanged<bool?>? onAnswerEvaluated;
 
   const TrueFalseBlockWidget({
@@ -12,6 +16,10 @@ class TrueFalseBlockWidget extends StatefulWidget {
     required this.content,
     this.examMode = false,
     this.examSubmitted = false,
+    this.selectedAnswer,
+    this.isSubmitted,
+    this.isLocked,
+    this.onSelectionChanged,
     this.onAnswerEvaluated,
   });
 
@@ -19,8 +27,18 @@ class TrueFalseBlockWidget extends StatefulWidget {
   State<TrueFalseBlockWidget> createState() => _TrueFalseBlockWidgetState();
 }
 
-class _TrueFalseBlockWidgetState extends State<TrueFalseBlockWidget> {
+class _TrueFalseBlockWidgetState extends State<TrueFalseBlockWidget>
+    with AutomaticKeepAliveClientMixin {
   bool? _selectedAnswer;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedAnswer = widget.selectedAnswer;
+  }
 
   @override
   void didUpdateWidget(covariant TrueFalseBlockWidget oldWidget) {
@@ -29,32 +47,37 @@ class _TrueFalseBlockWidgetState extends State<TrueFalseBlockWidget> {
         oldWidget.content.correctAnswer != widget.content.correctAnswer) {
       _selectedAnswer = null;
     }
+    if (widget.selectedAnswer != null) {
+      _selectedAnswer = widget.selectedAnswer;
+    }
   }
 
   void _select(bool value) {
-    if (widget.examMode) {
-      if (widget.examSubmitted) return;
-      setState(() => _selectedAnswer = value);
-      widget.onAnswerEvaluated?.call(value == widget.content.correctAnswer);
-      return;
-    }
+    final submitted = widget.isSubmitted ?? widget.examSubmitted;
+    final locked =
+        widget.isLocked ?? (widget.examMode ? submitted : _selectedAnswer != null);
+    if (locked) return;
 
-    if (_selectedAnswer != null) return;
     setState(() => _selectedAnswer = value);
+    widget.onSelectionChanged?.call(value);
     widget.onAnswerEvaluated?.call(value == widget.content.correctAnswer);
   }
 
   void _retry() {
     setState(() => _selectedAnswer = null);
+    widget.onSelectionChanged?.call(null);
     widget.onAnswerEvaluated?.call(null);
   }
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final submitted = widget.isSubmitted ?? widget.examSubmitted;
     final showResults =
-        widget.examMode ? widget.examSubmitted : _selectedAnswer != null;
+        widget.examMode ? submitted : _selectedAnswer != null;
+    final locked = widget.isLocked ?? showResults;
 
     return Container(
       width: double.infinity,
@@ -86,7 +109,7 @@ class _TrueFalseBlockWidgetState extends State<TrueFalseBlockWidget> {
                   selectedAnswer: _selectedAnswer,
                   correctAnswer: widget.content.correctAnswer,
                   showResults: showResults,
-                  locked: showResults,
+                  locked: locked,
                   onTap: () => _select(true),
                 ),
               ),
@@ -99,7 +122,7 @@ class _TrueFalseBlockWidgetState extends State<TrueFalseBlockWidget> {
                   selectedAnswer: _selectedAnswer,
                   correctAnswer: widget.content.correctAnswer,
                   showResults: showResults,
-                  locked: showResults,
+                  locked: locked,
                   onTap: () => _select(false),
                 ),
               ),

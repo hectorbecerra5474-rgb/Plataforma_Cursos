@@ -9,6 +9,10 @@ class MatchingBlockWidget extends StatefulWidget {
   final MatchingBlockContent content;
   final bool examMode;
   final bool examSubmitted;
+  final Map<String, String>? matchedPairs;
+  final bool? isSubmitted;
+  final bool? isLocked;
+  final ValueChanged<Map<String, String>>? onPairsChanged;
   final ValueChanged<bool?>? onAnswerEvaluated;
 
   const MatchingBlockWidget({
@@ -16,6 +20,10 @@ class MatchingBlockWidget extends StatefulWidget {
     required this.content,
     this.examMode = false,
     this.examSubmitted = false,
+    this.matchedPairs,
+    this.isSubmitted,
+    this.isLocked,
+    this.onPairsChanged,
     this.onAnswerEvaluated,
   });
 
@@ -23,7 +31,8 @@ class MatchingBlockWidget extends StatefulWidget {
   State<MatchingBlockWidget> createState() => _MatchingBlockWidgetState();
 }
 
-class _MatchingBlockWidgetState extends State<MatchingBlockWidget> {
+class _MatchingBlockWidgetState extends State<MatchingBlockWidget>
+    with AutomaticKeepAliveClientMixin {
   late List<MatchingPair> _leftItems;
   late List<MatchingPair> _rightItems;
   final Set<String> _matchedIds = {};
@@ -34,9 +43,13 @@ class _MatchingBlockWidgetState extends State<MatchingBlockWidget> {
   Timer? _errorTimer;
 
   @override
+  bool get wantKeepAlive => true;
+
+  @override
   void initState() {
     super.initState();
     _setupShuffledLists();
+    _syncFromParent();
   }
 
   @override
@@ -45,6 +58,22 @@ class _MatchingBlockWidgetState extends State<MatchingBlockWidget> {
     if (oldWidget.content.pairs.length != widget.content.pairs.length ||
         oldWidget.content.instruction != widget.content.instruction) {
       _resetGame();
+    } else {
+      _syncFromParent();
+    }
+  }
+
+  void _syncFromParent() {
+    final parentPairs = widget.matchedPairs;
+    if (parentPairs == null) return;
+    if (widget.examMode) {
+      _examPairs
+        ..clear()
+        ..addAll(parentPairs);
+    } else {
+      _matchedIds
+        ..clear()
+        ..addAll(parentPairs.keys);
     }
   }
 
@@ -76,11 +105,13 @@ class _MatchingBlockWidgetState extends State<MatchingBlockWidget> {
       _errorRightId = null;
       _setupShuffledLists();
     });
+    widget.onPairsChanged?.call(const <String, String>{});
     widget.onAnswerEvaluated?.call(null);
   }
 
   void _notifyExamProgress() {
     if (!widget.examMode) return;
+    widget.onPairsChanged?.call(Map<String, String>.from(_examPairs));
     if (_examPairs.length < widget.content.pairs.length) {
       widget.onAnswerEvaluated?.call(null);
     } else {
@@ -90,8 +121,11 @@ class _MatchingBlockWidgetState extends State<MatchingBlockWidget> {
   }
 
   void _onLeftTap(MatchingPair pair) {
+    final submitted = widget.isSubmitted ?? widget.examSubmitted;
+    final locked = widget.isLocked ?? (widget.examMode && submitted);
+    if (locked) return;
+
     if (widget.examMode) {
-      if (widget.examSubmitted) return;
       setState(() {
         if (_examPairs.containsKey(pair.id) && _selectedLeftId == null) {
           _examPairs.remove(pair.id);
@@ -112,10 +146,12 @@ class _MatchingBlockWidgetState extends State<MatchingBlockWidget> {
   }
 
   void _onRightTap(MatchingPair rightPair) {
+    final submitted = widget.isSubmitted ?? widget.examSubmitted;
+    final locked = widget.isLocked ?? (widget.examMode && submitted);
+    if (locked) return;
+
     if (widget.examMode) {
-      if (widget.examSubmitted) return;
       if (_selectedLeftId == null) {
-        // Allow tapping a paired right item to unpair it
         setState(() {
           _examPairs.removeWhere((_, rId) => rId == rightPair.id);
         });
@@ -142,6 +178,9 @@ class _MatchingBlockWidgetState extends State<MatchingBlockWidget> {
         _selectedLeftId = null;
         _errorLeftId = null;
         _errorRightId = null;
+      });
+      widget.onPairsChanged?.call({
+        for (final id in _matchedIds) id: id,
       });
       if (_matchedIds.length == widget.content.pairs.length) {
         widget.onAnswerEvaluated?.call(true);
@@ -175,8 +214,11 @@ class _MatchingBlockWidgetState extends State<MatchingBlockWidget> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final submitted = widget.isSubmitted ?? widget.examSubmitted;
+    final locked = widget.isLocked ?? (widget.examMode && submitted);
     final allMatched =
         !widget.examMode &&
         widget.content.pairs.isNotEmpty &&
@@ -201,7 +243,7 @@ class _MatchingBlockWidgetState extends State<MatchingBlockWidget> {
               color: colorScheme.onSurface,
             ),
           ),
-          if (widget.examMode && !widget.examSubmitted) ...[
+          if (widget.examMode && !submitted) ...[
             const SizedBox(height: 4),
             Text(
               'Conecta cada elemento (${_examPairs.length}/${widget.content.pairs.length})',
@@ -221,12 +263,10 @@ class _MatchingBlockWidgetState extends State<MatchingBlockWidget> {
                         ? _pairBadgeNumber(pair.id, isLeft: true)
                         : 0;
                     final isMatched = widget.examMode
-                        ? (widget.examSubmitted &&
-                              _examPairs[pair.id] == pair.id)
+                        ? (submitted && _examPairs[pair.id] == pair.id)
                         : _matchedIds.contains(pair.id);
                     final isError = widget.examMode
-                        ? (widget.examSubmitted &&
-                              _examPairs[pair.id] != pair.id)
+                        ? (submitted && _examPairs[pair.id] != pair.id)
                         : _errorLeftId == pair.id;
                     final isSelected = _selectedLeftId == pair.id;
 
@@ -236,13 +276,10 @@ class _MatchingBlockWidgetState extends State<MatchingBlockWidget> {
                         isMatched: isMatched,
                         isSelected: isSelected,
                         isError: isError,
-                        isExamPaired: widget.examMode &&
-                            !widget.examSubmitted &&
-                            badge > 0,
+                        isExamPaired:
+                            widget.examMode && !submitted && badge > 0,
                         examBadge: badge > 0 ? badge : null,
-                        locked: widget.examMode
-                            ? widget.examSubmitted
-                            : isMatched,
+                        locked: locked || (!widget.examMode && isMatched),
                         onTap: () => _onLeftTap(pair),
                         child: _LeftResourceView(resource: pair.left),
                       ),
@@ -262,10 +299,10 @@ class _MatchingBlockWidgetState extends State<MatchingBlockWidget> {
                         .map((e) => e.key)
                         .firstOrNull;
                     final isMatched = widget.examMode
-                        ? (widget.examSubmitted && pairedLeftId == pair.id)
+                        ? (submitted && pairedLeftId == pair.id)
                         : _matchedIds.contains(pair.id);
                     final isError = widget.examMode
-                        ? (widget.examSubmitted && pairedLeftId != pair.id)
+                        ? (submitted && pairedLeftId != pair.id)
                         : _errorRightId == pair.id;
 
                     return Padding(
@@ -274,13 +311,10 @@ class _MatchingBlockWidgetState extends State<MatchingBlockWidget> {
                         isMatched: isMatched,
                         isSelected: false,
                         isError: isError,
-                        isExamPaired: widget.examMode &&
-                            !widget.examSubmitted &&
-                            badge > 0,
+                        isExamPaired:
+                            widget.examMode && !submitted && badge > 0,
                         examBadge: badge > 0 ? badge : null,
-                        locked: widget.examMode
-                            ? widget.examSubmitted
-                            : isMatched,
+                        locked: locked || (!widget.examMode && isMatched),
                         onTap: () => _onRightTap(pair),
                         child: Text(
                           pair.right,

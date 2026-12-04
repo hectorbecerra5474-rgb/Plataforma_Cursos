@@ -6,6 +6,7 @@ class CourseSummary {
   final String? promoVideoUrl;
   final double price;
   final bool isPublished;
+  final bool isPurchased;
   final int totalModules;
   final int completedModules;
   final bool isEnrolled;
@@ -20,6 +21,7 @@ class CourseSummary {
     this.promoVideoUrl,
     this.price = 0.0,
     this.isPublished = false,
+    this.isPurchased = false,
     this.totalModules = 0,
     this.completedModules = 0,
     this.isEnrolled = false,
@@ -43,6 +45,9 @@ class CourseSummary {
       promoVideoUrl: json['promoVideoUrl']?.toString(),
       price: parsedPrice,
       isPublished: json['isPublished'] == true,
+      isPurchased: json['isPurchased'] is bool
+          ? json['isPurchased'] == true
+          : parsedPrice <= 0,
       totalModules: total,
       completedModules: completed,
       isEnrolled: json['isEnrolled'] == true,

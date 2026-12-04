@@ -22,7 +22,7 @@ router.get('/', listCourses);
 router.post('/', requireEditorAccess, createCourse);
 router.get('/:courseId', getCourseById);
 router.put('/:courseId', requireEditorAccess, updateCourse);
-router.delete('/:courseId', requireEditorAccess, deleteCourse);
+router.delete('/:courseId', deleteCourse);
 router.post('/:courseId/modules', requireEditorAccess, createCourseModule);
 router.patch(
   '/:courseId/modules/reorder',

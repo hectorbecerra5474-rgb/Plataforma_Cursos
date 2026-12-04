@@ -399,4 +399,85 @@ void main() {
     expect(find.text('@hector_dev'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('TextBlockWidget renders inline LaTeX without literal dollar signs',
+      (WidgetTester tester) async {
+    const mathBlock = ContentBlock(
+      id: 't-math',
+      moduleId: 'm1',
+      type: BlockType.text,
+      orderIndex: 0,
+      content: {
+        'markdown': r'La fórmula es $x + 2 = 5$ y el operador $\lor$.',
+      },
+      isPublished: true,
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: BlockRendererWidget(block: mathBlock),
+        ),
+      ),
+    );
+
+    expect(find.textContaining(r'$x + 2 = 5$'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('MultipleChoiceBlockWidget restores controlled selection and submitted state',
+      (WidgetTester tester) async {
+    const mcBlock = ContentBlock(
+      id: 'mc-ctrl',
+      moduleId: 'm1',
+      type: BlockType.multipleChoice,
+      orderIndex: 0,
+      content: {
+        'question': 'Pregunta controlada',
+        'options': [
+          {'id': 'opt-1', 'text': 'Opción A', 'isCorrect': true},
+          {'id': 'opt-2', 'text': 'Opción B', 'isCorrect': false},
+        ],
+        'explanation': 'Explicación visible tras enviar',
+      },
+      isPublished: true,
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: BlockRendererWidget(
+            block: mcBlock,
+            examMode: true,
+            examSubmitted: true,
+            selectedOptionIds: {'opt-1'},
+            isSubmitted: true,
+            isLocked: true,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byIcon(Icons.radio_button_checked), findsOneWidget);
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    expect(find.text('Explicación visible tras enviar'), findsOneWidget);
+  });
+
+  test('CourseDetail parses isPurchased properly', () {
+    final unpaid = CourseDetail.fromJson({
+      'id': 'c1',
+      'title': 'Curso Pago',
+      'price': 199.0,
+      'isPurchased': false,
+    });
+    expect(unpaid.isPurchased, false);
+
+    final paid = CourseDetail.fromJson({
+      'id': 'c1',
+      'title': 'Curso Pago',
+      'price': 199.0,
+      'isPurchased': true,
+    });
+    expect(paid.isPurchased, true);
+  });
 }

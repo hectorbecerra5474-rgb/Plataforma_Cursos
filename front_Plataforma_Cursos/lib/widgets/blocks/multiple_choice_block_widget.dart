@@ -5,6 +5,10 @@ class MultipleChoiceBlockWidget extends StatefulWidget {
   final MultipleChoiceBlockContent content;
   final bool examMode;
   final bool examSubmitted;
+  final Set<String>? selectedOptionIds;
+  final bool? isSubmitted;
+  final bool? isLocked;
+  final ValueChanged<Set<String>>? onSelectionChanged;
   final ValueChanged<bool?>? onAnswerEvaluated;
 
   const MultipleChoiceBlockWidget({
@@ -12,6 +16,10 @@ class MultipleChoiceBlockWidget extends StatefulWidget {
     required this.content,
     this.examMode = false,
     this.examSubmitted = false,
+    this.selectedOptionIds,
+    this.isSubmitted,
+    this.isLocked,
+    this.onSelectionChanged,
     this.onAnswerEvaluated,
   });
 
@@ -20,9 +28,19 @@ class MultipleChoiceBlockWidget extends StatefulWidget {
       _MultipleChoiceBlockWidgetState();
 }
 
-class _MultipleChoiceBlockWidgetState extends State<MultipleChoiceBlockWidget> {
+class _MultipleChoiceBlockWidgetState extends State<MultipleChoiceBlockWidget>
+    with AutomaticKeepAliveClientMixin {
   final Set<String> _selectedIds = {};
   bool _isVerified = false;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncFromParent();
+  }
 
   @override
   void didUpdateWidget(covariant MultipleChoiceBlockWidget oldWidget) {
@@ -31,6 +49,18 @@ class _MultipleChoiceBlockWidgetState extends State<MultipleChoiceBlockWidget> {
         oldWidget.content.options.length != widget.content.options.length) {
       _selectedIds.clear();
       _isVerified = false;
+    }
+    _syncFromParent();
+  }
+
+  void _syncFromParent() {
+    if (widget.selectedOptionIds != null) {
+      _selectedIds
+        ..clear()
+        ..addAll(widget.selectedOptionIds!);
+    }
+    if (widget.isSubmitted == true) {
+      _isVerified = true;
     }
   }
 
@@ -45,7 +75,9 @@ class _MultipleChoiceBlockWidgetState extends State<MultipleChoiceBlockWidget> {
   }
 
   void _toggleOption(String optionId) {
-    final locked = widget.examMode ? widget.examSubmitted : _isVerified;
+    final submitted = widget.isSubmitted ?? widget.examSubmitted;
+    final locked =
+        widget.isLocked ?? (widget.examMode ? submitted : _isVerified);
     if (locked) return;
 
     setState(() {
@@ -59,6 +91,8 @@ class _MultipleChoiceBlockWidgetState extends State<MultipleChoiceBlockWidget> {
           ..add(optionId);
       }
     });
+
+    widget.onSelectionChanged?.call(Set<String>.from(_selectedIds));
 
     if (widget.examMode) {
       widget.onAnswerEvaluated?.call(
@@ -78,15 +112,19 @@ class _MultipleChoiceBlockWidgetState extends State<MultipleChoiceBlockWidget> {
       _selectedIds.clear();
       _isVerified = false;
     });
+    widget.onSelectionChanged?.call(const <String>{});
     widget.onAnswerEvaluated?.call(null);
   }
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isMulti = widget.content.isMultiSelect;
-    final showResults = widget.examMode ? widget.examSubmitted : _isVerified;
+    final submitted = widget.isSubmitted ?? widget.examSubmitted;
+    final showResults = widget.examMode ? submitted : _isVerified;
+    final locked = widget.isLocked ?? showResults;
 
     return Container(
       width: double.infinity,
@@ -144,7 +182,7 @@ class _MultipleChoiceBlockWidgetState extends State<MultipleChoiceBlockWidget> {
               padding: const EdgeInsets.only(bottom: 8),
               child: InkWell(
                 borderRadius: BorderRadius.circular(12),
-                onTap: showResults ? null : () => _toggleOption(option.id),
+                onTap: locked ? null : () => _toggleOption(option.id),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,

@@ -1,4 +1,5 @@
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter_stripe/flutter_stripe.dart';
 import 'package:material_ui/material_ui.dart';
 import 'core/api_client.dart';
 import 'screens/login_screen.dart';
@@ -12,6 +13,12 @@ import 'services/user_service.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await dotenv.load(fileName: '.env');
+  Stripe.publishableKey = const String.fromEnvironment(
+    'STRIPE_PUBLISHABLE_KEY',
+    defaultValue:
+        'pk_test_51UiTZhJPIIdb1wCc7ZlLdTQr3PAUrqGAf2AaQXsLTDMvIpYjE59MnaribAHage8wVquYfBfSE7k3FqSMrkwNub5t00VWToKuW3',
+  );
+  await Stripe.instance.applySettings();
   runApp(const PlataformaCursosApp());
 }
 

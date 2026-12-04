@@ -1,10 +1,12 @@
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:flutter_stripe/flutter_stripe.dart' hide Card;
 import 'package:material_ui/material_ui.dart';
 import '../models/course_detail.dart';
 import '../models/video_block_content.dart';
 import '../services/auth_service.dart';
 import '../services/course_service.dart';
 import '../services/module_service.dart';
+import '../services/payment_service.dart';
 import '../widgets/blocks/text_block_widget.dart';
 import '../widgets/blocks/video_block_widget.dart';
 import 'course_syllabus_screen.dart';
@@ -33,6 +35,8 @@ class _CourseCoverScreenState extends State<CourseCoverScreen> {
   CourseDetail? _course;
   bool _isLoading = true;
   bool _isTogglingPublish = false;
+  bool _isDeleting = false;
+  bool _isPurchasing = false;
   String? _errorMessage;
 
   @override
@@ -129,6 +133,91 @@ class _CourseCoverScreenState extends State<CourseCoverScreen> {
     }
   }
 
+  bool _canDeleteCourse(CourseDetail course) {
+    return course.authorId == widget.user.id || widget.user.role == 'admin';
+  }
+
+  bool _hasCourseAccess(CourseDetail course) {
+    return course.price <= 0 ||
+        course.isPurchased ||
+        course.authorId == widget.user.id ||
+        widget.user.role == 'admin';
+  }
+
+  Future<void> _confirmDeleteCourse() async {
+    final course = _course;
+    if (course == null || _isDeleting) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Eliminar curso'),
+        content: Text(
+          '¿Estás seguro de eliminar "${course.title}"?\n\n'
+          'Esta acción es irreversible y eliminará todos sus módulos, bloques, progreso y compras asociadas.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+            child: const Text('Eliminar curso'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isDeleting = true);
+    try {
+      await widget.courseService.deleteCourse(course.id);
+      if (!mounted) return;
+      _showSnackBar('Curso eliminado correctamente.');
+      Navigator.of(context).pop(true);
+    } on CourseServiceException catch (e) {
+      if (!mounted) return;
+      setState(() => _isDeleting = false);
+      _showSnackBar(e.message, isError: true);
+    }
+  }
+
+  Future<void> _purchaseCourse(CourseDetail course) async {
+    if (_isPurchasing) return;
+    setState(() => _isPurchasing = true);
+
+    try {
+      final paymentService = PaymentService(
+        apiClient: widget.courseService.apiClient,
+      );
+      await paymentService.purchaseCourse(course.id);
+      if (!mounted) return;
+      setState(() => _isPurchasing = false);
+      _showSnackBar('¡Compra completada! Curso desbloqueado.');
+      await _loadCourse();
+    } on StripeException catch (e) {
+      if (!mounted) return;
+      setState(() => _isPurchasing = false);
+      final msg = e.error.code == FailureCode.Canceled
+          ? 'Pago cancelado por el usuario.'
+          : (e.error.localizedMessage ?? 'No se pudo completar el pago con tarjeta.');
+      _showSnackBar(msg, isError: e.error.code != FailureCode.Canceled);
+    } on PaymentServiceException catch (e) {
+      if (!mounted) return;
+      setState(() => _isPurchasing = false);
+      _showSnackBar(e.message, isError: true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isPurchasing = false);
+      _showSnackBar('Ocurrió un error al procesar el pago.', isError: true);
+    }
+  }
+
   Future<void> _goToSyllabus() async {
     final course = _course;
     if (course == null) return;
@@ -160,6 +249,15 @@ class _CourseCoverScreenState extends State<CourseCoverScreen> {
         title: Text(course?.title ?? 'Portada del Curso'),
         actions: [
           if (course != null) ...[
+            if (_canDeleteCourse(course))
+              IconButton(
+                tooltip: 'Eliminar curso',
+                onPressed: _isDeleting ? null : _confirmDeleteCourse,
+                icon: Icon(
+                  Icons.delete_outline,
+                  color: theme.colorScheme.error,
+                ),
+              ),
             IconButton(
               tooltip: 'Editar portada',
               onPressed: _openCoverEditor,
@@ -191,14 +289,47 @@ class _CourseCoverScreenState extends State<CourseCoverScreen> {
           : SafeArea(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: FilledButton.icon(
-                  onPressed: _goToSyllabus,
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                  ),
-                  icon: const Icon(Icons.menu_book_rounded),
-                  label: const Text('Ir al temario del curso'),
-                ),
+                child: _hasCourseAccess(course)
+                    ? FilledButton.icon(
+                        onPressed: _goToSyllabus,
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                        ),
+                        icon: const Icon(Icons.menu_book_rounded),
+                        label: const Text('Ir al temario del curso'),
+                      )
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          FilledButton.icon(
+                            onPressed: _isPurchasing
+                                ? null
+                                : () => _purchaseCourse(course),
+                            style: FilledButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                            ),
+                            icon: _isPurchasing
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.shopping_cart_checkout),
+                            label: Text(
+                              'Comprar curso — \$${course.price.toStringAsFixed(2)} MXN',
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          OutlinedButton.icon(
+                            onPressed: _goToSyllabus,
+                            icon: const Icon(Icons.visibility_outlined),
+                            label: const Text('Ver temario (vista previa)'),
+                          ),
+                        ],
+                      ),
               ),
             ),
       body: _buildBody(theme, course),
@@ -255,7 +386,7 @@ class _CourseCoverBody extends StatelessWidget {
         : null;
     final priceLabel = course.price <= 0
         ? 'Gratis'
-        : '\$${course.price.toStringAsFixed(2)} USD';
+        : '\$${course.price.toStringAsFixed(2)} MXN';
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -725,7 +856,7 @@ class _CourseCoverEditorSheetState extends State<_CourseCoverEditorSheet> {
                                 decimal: true,
                               ),
                               decoration: const InputDecoration(
-                                labelText: 'Precio (USD, 0 = Gratis)',
+                                labelText: 'Precio (MXN, 0 = Gratis)',
                                 border: OutlineInputBorder(),
                               ),
                               validator: (v) {

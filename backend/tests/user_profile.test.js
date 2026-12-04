@@ -5,7 +5,12 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 
 const { app } = require('../server');
-const { User, Course, UserModuleProgress } = require('../src/models');
+const {
+  User,
+  Course,
+  UserModuleProgress,
+  CoursePurchase,
+} = require('../src/models');
 
 let server;
 let baseUrl;
@@ -33,6 +38,7 @@ describe('User Profile, My Courses & Achievements API Verification', () => {
     original.userFindOne = User.findOne;
     original.courseFindAll = Course.findAll;
     original.progressFindAll = UserModuleProgress.findAll;
+    original.purchaseFindAll = CoursePurchase.findAll;
 
     token = jwt.sign(
       { id: userId, username: 'student1', role: 'student' },
@@ -51,6 +57,7 @@ describe('User Profile, My Courses & Achievements API Verification', () => {
     User.findOne = original.userFindOne;
     Course.findAll = original.courseFindAll;
     UserModuleProgress.findAll = original.progressFindAll;
+    CoursePurchase.findAll = original.purchaseFindAll;
     await new Promise((resolve) => server.close(resolve));
   });
 
@@ -108,6 +115,7 @@ describe('User Profile, My Courses & Achievements API Verification', () => {
   });
 
   it('GET /api/users/me/courses returns enrollment, completion, and isPaid flags', async () => {
+    CoursePurchase.findAll = async () => [];
     UserModuleProgress.findAll = async () => [
       { moduleId: 'm1' },
       { moduleId: 'm2' },

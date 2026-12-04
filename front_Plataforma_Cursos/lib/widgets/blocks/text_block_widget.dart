@@ -1,5 +1,47 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:flutter_math_fork/flutter_math.dart';
+import 'package:markdown/markdown.dart' as md;
+import 'package:material_ui/material_ui.dart';
+
+class _InlineLatexSyntax extends md.InlineSyntax {
+  _InlineLatexSyntax() : super(r'(?<!\\)\$([^\$\n]+?)(?<!\\)\$');
+
+  @override
+  bool onMatch(md.InlineParser parser, Match match) {
+    final raw = match.group(1)?.trim() ?? '';
+    if (raw.isEmpty) return false;
+    parser.addNode(md.Element.text('latex', raw));
+    return true;
+  }
+}
+
+class _InlineLatexBuilder extends MarkdownElementBuilder {
+  @override
+  Widget? visitElementAfterWithContext(
+    BuildContext context,
+    md.Element element,
+    TextStyle? preferredStyle,
+    TextStyle? parentStyle,
+  ) {
+    final tex = element.textContent;
+    final effectiveStyle = parentStyle ?? preferredStyle;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Math.tex(
+        tex,
+        mathStyle: MathStyle.text,
+        textStyle: effectiveStyle,
+        onErrorFallback: (_) => Text(
+          '\$$tex\$',
+          style: effectiveStyle?.copyWith(
+            color: Theme.of(context).colorScheme.error,
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class TextBlockWidget extends StatelessWidget {
   final String markdown;
@@ -18,6 +60,8 @@ class TextBlockWidget extends StatelessWidget {
         data: markdown,
         selectable: true,
         shrinkWrap: true,
+        inlineSyntaxes: [_InlineLatexSyntax()],
+        builders: {'latex': _InlineLatexBuilder()},
         styleSheet: MarkdownStyleSheet(
           h1: textTheme.headlineMedium?.copyWith(
             fontWeight: FontWeight.bold,

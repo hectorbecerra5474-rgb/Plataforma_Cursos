@@ -4,6 +4,7 @@ const {
   Module,
   Block,
   UserModuleProgress,
+  CoursePurchase,
 } = require('../models');
 const { ensureDefaultCourseSeed } = require('../seed/defaultCourseSeed');
 const { isValidUuid, extractYoutubeVideoId } = require('../utils/validators');
@@ -55,6 +56,30 @@ async function fetchCompletedModuleIds(userId, moduleIds) {
   return progressMap;
 }
 
+async function fetchPurchasedCourseSet(userId, courseIds) {
+  if (!isValidUuid(userId) || courseIds.length === 0) {
+    return new Set();
+  }
+
+  const purchases = await CoursePurchase.findAll({
+    where: {
+      userId,
+      courseId: courseIds,
+      status: 'succeeded',
+    },
+    attributes: ['courseId'],
+  });
+
+  return new Set(purchases.map((p) => p.courseId));
+}
+
+function computeIsPurchased(course, user, purchasedSet) {
+  if (Number(course.price) <= 0) return true;
+  if (isValidUuid(user?.id) && course.authorId === user.id) return true;
+  if (user?.role === 'admin') return true;
+  return purchasedSet.has(course.id);
+}
+
 /**
  * GET /api/courses
  * Returns courses visible to the user with published module count & user completion count.
@@ -90,6 +115,10 @@ async function listCourses(req, res, next) {
       req.user?.id,
       publishedModuleIds
     );
+    const purchasedSet = await fetchPurchasedCourseSet(
+      req.user?.id,
+      courses.map((c) => c.id)
+    );
 
     const result = courses.map((course) => {
       const publishedModules = (course.modules || []).filter(
@@ -107,6 +136,7 @@ async function listCourses(req, res, next) {
         promoVideoUrl: course.promoVideoUrl,
         price: Number(course.price) || 0,
         isPublished: course.isPublished === true,
+        isPurchased: computeIsPurchased(course, req.user, purchasedSet),
         authorId: course.authorId,
         totalModules: publishedModules.length,
         completedModules,
@@ -252,6 +282,9 @@ async function getCourseById(req, res, next) {
     const modules = course.modules || [];
     const moduleIds = modules.map((m) => m.id);
     const progressMap = await fetchCompletedModuleIds(req.user?.id, moduleIds);
+    const purchasedSet = await fetchPurchasedCourseSet(req.user?.id, [
+      course.id,
+    ]);
 
     return res.status(200).json({
       id: course.id,
@@ -261,6 +294,7 @@ async function getCourseById(req, res, next) {
       promoVideoUrl: course.promoVideoUrl,
       price: Number(course.price) || 0,
       isPublished: course.isPublished === true,
+      isPurchased: computeIsPurchased(course, req.user, purchasedSet),
       authorId: course.authorId,
       modules: modules.map((m) => {
         const progress = progressMap.get(m.id);
@@ -362,26 +396,42 @@ async function updateCourse(req, res, next) {
 
 /**
  * DELETE /api/courses/:courseId
- * Deletes a course and cascades to its modules, blocks, and user progress.
+ * Deletes a course if the authenticated user is the course author or an admin.
  */
 async function deleteCourse(req, res, next) {
+  const transaction = await sequelize.transaction();
+
   try {
     const { courseId } = req.params;
     if (!isValidUuid(courseId)) {
+      await transaction.rollback();
       return res.status(400).json({ error: 'Invalid courseId UUID format' });
     }
 
-    const course = await Course.findByPk(courseId);
+    const course = await Course.findByPk(courseId, { transaction });
     if (!course) {
+      await transaction.rollback();
       return res.status(404).json({ error: 'Curso no encontrado' });
     }
 
-    await course.destroy();
+    const isAdmin = req.user?.role === 'admin';
+    const isAuthor = isValidUuid(req.user?.id) && course.authorId === req.user.id;
+    if (!isAdmin && !isAuthor) {
+      await transaction.rollback();
+      return res.status(403).json({
+        error: 'Solo el autor del curso o un administrador puede eliminarlo',
+      });
+    }
+
+    await course.destroy({ transaction });
+    await transaction.commit();
+
     return res.status(200).json({
       message: 'Curso eliminado',
       deletedId: courseId,
     });
   } catch (err) {
+    await transaction.rollback();
     return next(err);
   }
 }

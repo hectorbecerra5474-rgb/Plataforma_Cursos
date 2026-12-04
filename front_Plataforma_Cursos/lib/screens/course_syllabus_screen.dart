@@ -1,3 +1,4 @@
+import 'package:flutter_stripe/flutter_stripe.dart' hide Card;
 import 'package:material_ui/material_ui.dart';
 import '../models/course_detail.dart';
 import '../models/course_module.dart';
@@ -5,6 +6,7 @@ import '../services/auth_service.dart';
 import '../services/certificate_service.dart';
 import '../services/course_service.dart';
 import '../services/module_service.dart';
+import '../services/payment_service.dart';
 import 'certificate_screen.dart';
 import 'module_editor_screen.dart';
 import 'module_view_screen.dart';
@@ -34,6 +36,7 @@ class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
   bool _isLoading = true;
   bool _isMutating = false;
   bool _isIssuingCertificate = false;
+  bool _isPurchasing = false;
   late bool _editorBypassLocks;
   String? _errorMessage;
 
@@ -86,12 +89,59 @@ class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
       );
   }
 
-  bool _isUnlocked(List<CourseModule> modules, int index) {
+  bool _hasCourseAccess(CourseDetail course) {
+    return course.price <= 0 ||
+        course.isPurchased ||
+        course.authorId == widget.user.id ||
+        widget.user.role == 'admin';
+  }
+
+  bool _isUnlocked(CourseDetail course, List<CourseModule> modules, int index) {
+    if (!_hasCourseAccess(course)) return false;
     if (index == 0) return true;
     return modules[index - 1].isCompleted;
   }
 
-  Future<void> _openModule(CourseModule item, bool unlocked) async {
+  Future<void> _purchaseCourse(CourseDetail course) async {
+    if (_isPurchasing) return;
+    setState(() => _isPurchasing = true);
+
+    try {
+      final paymentService = PaymentService(
+        apiClient: widget.courseService.apiClient,
+      );
+      await paymentService.purchaseCourse(course.id);
+      if (!mounted) return;
+      setState(() => _isPurchasing = false);
+      _showSnackBar('¡Compra completada! Módulos desbloqueados.');
+      await _loadSyllabus();
+    } on StripeException catch (e) {
+      if (!mounted) return;
+      setState(() => _isPurchasing = false);
+      final msg = e.error.code == FailureCode.Canceled
+          ? 'Pago cancelado por el usuario.'
+          : (e.error.localizedMessage ?? 'No se pudo completar el pago.');
+      _showSnackBar(msg, isError: e.error.code != FailureCode.Canceled);
+    } on PaymentServiceException catch (e) {
+      if (!mounted) return;
+      setState(() => _isPurchasing = false);
+      _showSnackBar(e.message, isError: true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isPurchasing = false);
+      _showSnackBar('Ocurrió un error al procesar el pago.', isError: true);
+    }
+  }
+
+  Future<void> _openModule(
+    CourseDetail course,
+    CourseModule item,
+    bool unlocked,
+  ) async {
+    if (!_hasCourseAccess(course)) {
+      _showSnackBar('Compra el curso para desbloquear este contenido');
+      return;
+    }
     if (!unlocked && !_editorBypassLocks) {
       _showSnackBar(
         'Completa el módulo o examen anterior para desbloquear este contenido',
@@ -511,6 +561,57 @@ class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
             ),
           ),
           const SizedBox(height: 16),
+          if (!_hasCourseAccess(_course!)) ...[
+            Card(
+              color: theme.colorScheme.primaryContainer.withValues(alpha: 0.45),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(color: theme.colorScheme.primary),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.lock_outline,
+                          color: theme.colorScheme.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Curso de pago — Desbloquea todos los módulos',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    FilledButton.icon(
+                      onPressed: _isPurchasing
+                          ? null
+                          : () => _purchaseCourse(_course!),
+                      icon: _isPurchasing
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.shopping_cart_checkout),
+                      label: Text(
+                        'Comprar curso — \$${_course!.price.toStringAsFixed(2)} MXN',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
           if (modules.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 32),
@@ -523,7 +624,7 @@ class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
           else
             ...List.generate(modules.length, (index) {
               final item = modules[index];
-              final unlocked = _isUnlocked(modules, index);
+              final unlocked = _isUnlocked(_course!, modules, index);
               return Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: _SyllabusItemCard(
@@ -531,9 +632,10 @@ class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
                   index: index,
                   totalCount: modules.length,
                   unlocked: unlocked,
-                  editorBypassLocks: _editorBypassLocks,
+                  editorBypassLocks:
+                      _editorBypassLocks && _hasCourseAccess(_course!),
                   isMutating: _isMutating,
-                  onTap: () => _openModule(item, unlocked),
+                  onTap: () => _openModule(_course!, item, unlocked),
                   onEdit: () => _openEditor(item),
                   onMoveUp: () => _moveModule(modules, index, -1),
                   onMoveDown: () => _moveModule(modules, index, 1),

@@ -13,6 +13,14 @@ class BlockRendererWidget extends StatelessWidget {
   final ContentBlock block;
   final bool examMode;
   final bool examSubmitted;
+  final Set<String>? selectedOptionIds;
+  final bool? selectedAnswer;
+  final Map<String, String>? matchedPairs;
+  final bool? isSubmitted;
+  final bool? isLocked;
+  final ValueChanged<Set<String>>? onMultipleChoiceChanged;
+  final ValueChanged<bool?>? onTrueFalseChanged;
+  final ValueChanged<Map<String, String>>? onMatchingChanged;
   final ValueChanged<bool?>? onAnswerEvaluated;
 
   const BlockRendererWidget({
@@ -20,6 +28,14 @@ class BlockRendererWidget extends StatelessWidget {
     required this.block,
     this.examMode = false,
     this.examSubmitted = false,
+    this.selectedOptionIds,
+    this.selectedAnswer,
+    this.matchedPairs,
+    this.isSubmitted,
+    this.isLocked,
+    this.onMultipleChoiceChanged,
+    this.onTrueFalseChanged,
+    this.onMatchingChanged,
     this.onAnswerEvaluated,
   });
 
@@ -41,6 +57,10 @@ class BlockRendererWidget extends StatelessWidget {
           content: mc,
           examMode: examMode,
           examSubmitted: examSubmitted,
+          selectedOptionIds: selectedOptionIds,
+          isSubmitted: isSubmitted,
+          isLocked: isLocked,
+          onSelectionChanged: onMultipleChoiceChanged,
           onAnswerEvaluated: onAnswerEvaluated,
         );
       case BlockType.trueFalse:
@@ -50,6 +70,10 @@ class BlockRendererWidget extends StatelessWidget {
           content: tf,
           examMode: examMode,
           examSubmitted: examSubmitted,
+          selectedAnswer: selectedAnswer,
+          isSubmitted: isSubmitted,
+          isLocked: isLocked,
+          onSelectionChanged: onTrueFalseChanged,
           onAnswerEvaluated: onAnswerEvaluated,
         );
       case BlockType.matching:
@@ -59,6 +83,10 @@ class BlockRendererWidget extends StatelessWidget {
           content: matching,
           examMode: examMode,
           examSubmitted: examSubmitted,
+          matchedPairs: matchedPairs,
+          isSubmitted: isSubmitted,
+          isLocked: isLocked,
+          onPairsChanged: onMatchingChanged,
           onAnswerEvaluated: onAnswerEvaluated,
         );
       case BlockType.video:

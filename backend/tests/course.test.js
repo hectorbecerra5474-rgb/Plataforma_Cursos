@@ -9,6 +9,7 @@ const {
   Course,
   Module,
   UserModuleProgress,
+  CoursePurchase,
 } = require('../src/models');
 const { LOCAL_TEST_TOKEN } = require('../src/middlewares/authMiddleware');
 
@@ -44,6 +45,7 @@ describe('Course Catalog, Cover & Progress API Verification', () => {
     original.progressFindAll = UserModuleProgress.findAll;
     original.progressFindOne = UserModuleProgress.findOne;
     original.progressCreate = UserModuleProgress.create;
+    original.purchaseFindAll = CoursePurchase.findAll;
 
     server = http.createServer(app);
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -64,6 +66,7 @@ describe('Course Catalog, Cover & Progress API Verification', () => {
     UserModuleProgress.findAll = original.progressFindAll;
     UserModuleProgress.findOne = original.progressFindOne;
     UserModuleProgress.create = original.progressCreate;
+    CoursePurchase.findAll = original.purchaseFindAll;
     await new Promise((resolve) => server.close(resolve));
   });
 
@@ -72,6 +75,7 @@ describe('Course Catalog, Cover & Progress API Verification', () => {
       commit: async () => {},
       rollback: async () => {},
     });
+    CoursePurchase.findAll = async () => [];
   });
 
   it('defines new Course, Module, and UserModuleProgress fields', () => {

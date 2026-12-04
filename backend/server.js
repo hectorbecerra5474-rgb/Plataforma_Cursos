@@ -7,6 +7,7 @@ const authRoutes = require('./src/routes/authRoutes');
 const userRoutes = require('./src/routes/userRoutes');
 const courseRoutes = require('./src/routes/courseRoutes');
 const certificateRoutes = require('./src/routes/certificateRoutes');
+const paymentRoutes = require('./src/routes/paymentRoutes');
 const moduleRoutes = require('./src/routes/moduleRoutes');
 const blockRoutes = require('./src/routes/blockRoutes');
 
@@ -30,6 +31,7 @@ app.use('/api/certificates', certificateRoutes);
 // Protected LMS API routes
 app.use('/api/users', userRoutes);
 app.use('/api/courses', courseRoutes);
+app.use('/api/payments', paymentRoutes);
 app.use('/api/modules', moduleRoutes);
 app.use('/api/blocks', blockRoutes);
 

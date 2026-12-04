@@ -1,4 +1,11 @@
-const { sequelize, Module, Block, UserModuleProgress } = require('../models');
+const {
+  sequelize,
+  Course,
+  Module,
+  Block,
+  UserModuleProgress,
+  CoursePurchase,
+} = require('../models');
 const { ensureDefaultCourseSeed } = require('../seed/defaultCourseSeed');
 const {
   isValidUuid,
@@ -69,6 +76,34 @@ async function getModuleById(req, res, next) {
 
     if (!moduleRecord) {
       return res.status(404).json({ error: 'Module not found' });
+    }
+
+    const parentCourse = await Course.findByPk(moduleRecord.courseId, {
+      attributes: ['id', 'price', 'authorId'],
+    });
+
+    if (parentCourse && Number(parentCourse.price) > 0) {
+      const userId = req.user?.id;
+      const isAuthor = isValidUuid(userId) && parentCourse.authorId === userId;
+      const isAdmin = req.user?.role === 'admin';
+
+      if (!isAuthor && !isAdmin) {
+        const purchase = isValidUuid(userId)
+          ? await CoursePurchase.findOne({
+              where: {
+                userId,
+                courseId: parentCourse.id,
+                status: 'succeeded',
+              },
+            })
+          : null;
+
+        if (!purchase) {
+          return res.status(403).json({
+            error: 'Debes adquirir este curso para acceder a sus módulos',
+          });
+        }
+      }
     }
 
     return res.status(200).json(moduleRecord);

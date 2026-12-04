@@ -8,6 +8,7 @@ class CourseDetail {
   final String? promoVideoUrl;
   final double price;
   final bool isPublished;
+  final bool isPurchased;
   final String? authorId;
   final List<CourseModule> modules;
 
@@ -19,6 +20,7 @@ class CourseDetail {
     this.promoVideoUrl,
     this.price = 0.0,
     this.isPublished = false,
+    this.isPurchased = false,
     this.authorId,
     this.modules = const [],
   });
@@ -42,6 +44,9 @@ class CourseDetail {
       promoVideoUrl: json['promoVideoUrl']?.toString(),
       price: _parseDouble(json['price']),
       isPublished: json['isPublished'] == true,
+      isPurchased: json['isPurchased'] is bool
+          ? json['isPurchased'] == true
+          : _parseDouble(json['price']) <= 0,
       authorId: json['authorId']?.toString(),
       modules: modules,
     );
