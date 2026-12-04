@@ -220,7 +220,7 @@ describe('Course Catalog, Cover & Progress API Verification', () => {
       promoVideoUrl: null,
       price: 0,
       isPublished: false,
-      authorId: null,
+      authorId: 'local-dev-user',
       modules: [],
       async save() {
         return this;
@@ -251,7 +251,7 @@ describe('Course Catalog, Cover & Progress API Verification', () => {
 
   it('POST /api/courses/:courseId/modules creates module or exam at next orderIndex', async () => {
     const courseId = '11111111-1111-4111-8111-111111111111';
-    Course.findByPk = async (id) => ({ id });
+    Course.findByPk = async (id) => ({ id, authorId: 'local-dev-user' });
     Module.max = async () => 1;
     Module.create = async (payload) => ({
       id: '44444444-4444-4444-8444-444444444444',
@@ -282,7 +282,7 @@ describe('Course Catalog, Cover & Progress API Verification', () => {
       async save() {},
     };
 
-    Course.findByPk = async (id) => ({ id });
+    Course.findByPk = async (id) => ({ id, authorId: 'local-dev-user' });
     Module.findAll = async () => [m1, m2];
 
     const res = await request(
@@ -310,6 +310,7 @@ describe('Course Catalog, Cover & Progress API Verification', () => {
     Module.findByPk = async () => ({
       id: moduleId,
       courseId: '11111111-1111-4111-8111-111111111111',
+      course: { authorId: 'local-dev-user' },
       async destroy() {},
     });
     Module.findAll = async () => [remaining];

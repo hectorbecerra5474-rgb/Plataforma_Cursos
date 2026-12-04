@@ -88,7 +88,7 @@ class _CourseCoverScreenState extends State<CourseCoverScreen> {
 
   Future<void> _togglePublish() async {
     final course = _course;
-    if (course == null || _isTogglingPublish) return;
+    if (course == null || _isTogglingPublish || !_isAuthor) return;
     setState(() => _isTogglingPublish = true);
 
     try {
@@ -114,7 +114,7 @@ class _CourseCoverScreenState extends State<CourseCoverScreen> {
 
   Future<void> _openCoverEditor() async {
     final course = _course;
-    if (course == null) return;
+    if (course == null || !_isAuthor) return;
 
     final updated = await showModalBottomSheet<CourseDetail>(
       context: context,
@@ -133,7 +133,9 @@ class _CourseCoverScreenState extends State<CourseCoverScreen> {
     }
   }
 
-  bool _canDeleteCourse(CourseDetail course) {
+  bool get _isAuthor {
+    final course = _course;
+    if (course == null) return false;
     return course.authorId == widget.user.id || widget.user.role == 'admin';
   }
 
@@ -146,7 +148,7 @@ class _CourseCoverScreenState extends State<CourseCoverScreen> {
 
   Future<void> _confirmDeleteCourse() async {
     final course = _course;
-    if (course == null || _isDeleting) return;
+    if (course == null || _isDeleting || !_isAuthor) return;
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -248,16 +250,15 @@ class _CourseCoverScreenState extends State<CourseCoverScreen> {
       appBar: AppBar(
         title: Text(course?.title ?? 'Portada del Curso'),
         actions: [
-          if (course != null) ...[
-            if (_canDeleteCourse(course))
-              IconButton(
-                tooltip: 'Eliminar curso',
-                onPressed: _isDeleting ? null : _confirmDeleteCourse,
-                icon: Icon(
-                  Icons.delete_outline,
-                  color: theme.colorScheme.error,
-                ),
+          if (course != null && _isAuthor) ...[
+            IconButton(
+              tooltip: 'Eliminar curso',
+              onPressed: _isDeleting ? null : _confirmDeleteCourse,
+              icon: Icon(
+                Icons.delete_outline,
+                color: theme.colorScheme.error,
               ),
+            ),
             IconButton(
               tooltip: 'Editar portada',
               onPressed: _openCoverEditor,

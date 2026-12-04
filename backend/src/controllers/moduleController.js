@@ -13,6 +13,20 @@ const {
   normalizeBlockContent,
 } = require('../utils/validators');
 
+const COURSE_AUTHOR_INCLUDE = [
+  {
+    model: Course,
+    as: 'course',
+    attributes: ['id', 'authorId'],
+  },
+];
+
+function isCourseManager(course, user) {
+  if (!course) return false;
+  if (user?.role === 'admin') return true;
+  return user?.id != null && course.authorId === user.id;
+}
+
 function buildModuleInclude(publishedOnly) {
   const blockInclude = {
     model: Block,
@@ -141,10 +155,20 @@ async function createModuleBlock(req, res, next) {
       return res.status(400).json({ error: contentError });
     }
 
-    const moduleRecord = await Module.findByPk(moduleId, { transaction });
+    const moduleRecord = await Module.findByPk(moduleId, {
+      include: COURSE_AUTHOR_INCLUDE,
+      transaction,
+    });
     if (!moduleRecord) {
       await transaction.rollback();
       return res.status(404).json({ error: 'Module not found' });
+    }
+
+    if (!isCourseManager(moduleRecord.course, req.user)) {
+      await transaction.rollback();
+      return res.status(403).json({
+        error: 'Forbidden: only the course author or an admin can modify this module',
+      });
     }
 
     const maxOrderIndex = await Block.max('orderIndex', {
@@ -191,10 +215,20 @@ async function publishModule(req, res, next) {
       return res.status(400).json({ error: 'Invalid moduleId UUID format' });
     }
 
-    const moduleRecord = await Module.findByPk(moduleId, { transaction });
+    const moduleRecord = await Module.findByPk(moduleId, {
+      include: COURSE_AUTHOR_INCLUDE,
+      transaction,
+    });
     if (!moduleRecord) {
       await transaction.rollback();
       return res.status(404).json({ error: 'Module not found' });
+    }
+
+    if (!isCourseManager(moduleRecord.course, req.user)) {
+      await transaction.rollback();
+      return res.status(403).json({
+        error: 'Forbidden: only the course author or an admin can modify this module',
+      });
     }
 
     moduleRecord.isPublished = true;
@@ -273,10 +307,20 @@ async function deleteModule(req, res, next) {
       return res.status(400).json({ error: 'Invalid moduleId UUID format' });
     }
 
-    const moduleRecord = await Module.findByPk(moduleId, { transaction });
+    const moduleRecord = await Module.findByPk(moduleId, {
+      include: COURSE_AUTHOR_INCLUDE,
+      transaction,
+    });
     if (!moduleRecord) {
       await transaction.rollback();
       return res.status(404).json({ error: 'Module not found' });
+    }
+
+    if (!isCourseManager(moduleRecord.course, req.user)) {
+      await transaction.rollback();
+      return res.status(403).json({
+        error: 'Forbidden: only the course author or an admin can modify this module',
+      });
     }
 
     const { courseId } = moduleRecord;

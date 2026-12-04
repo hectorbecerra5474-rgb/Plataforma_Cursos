@@ -1,9 +1,30 @@
-const { sequelize, Block } = require('../models');
+const { sequelize, Block, Module, Course } = require('../models');
 const {
   isValidUuid,
   validateBlockContent,
   normalizeBlockContent,
 } = require('../utils/validators');
+
+const BLOCK_COURSE_INCLUDE = [
+  {
+    model: Module,
+    as: 'module',
+    attributes: ['id', 'courseId'],
+    include: [
+      {
+        model: Course,
+        as: 'course',
+        attributes: ['id', 'authorId'],
+      },
+    ],
+  },
+];
+
+function isCourseManager(course, user) {
+  if (!course) return false;
+  if (user?.role === 'admin') return true;
+  return user?.id != null && course.authorId === user.id;
+}
 
 /**
  * PUT /api/blocks/:blockId
@@ -19,9 +40,17 @@ async function updateBlockContent(req, res, next) {
       return res.status(400).json({ error: 'Invalid blockId UUID format' });
     }
 
-    const block = await Block.findByPk(blockId);
+    const block = await Block.findByPk(blockId, {
+      include: BLOCK_COURSE_INCLUDE,
+    });
     if (!block) {
       return res.status(404).json({ error: 'Block not found' });
+    }
+
+    if (!isCourseManager(block.module?.course, req.user)) {
+      return res.status(403).json({
+        error: 'Forbidden: only the course author or an admin can modify this block',
+      });
     }
 
     const contentError = validateBlockContent(block.type, content);
@@ -63,10 +92,20 @@ async function deleteBlock(req, res, next) {
       return res.status(400).json({ error: 'Invalid blockId UUID format' });
     }
 
-    const block = await Block.findByPk(blockId, { transaction });
+    const block = await Block.findByPk(blockId, {
+      include: BLOCK_COURSE_INCLUDE,
+      transaction,
+    });
     if (!block) {
       await transaction.rollback();
       return res.status(404).json({ error: 'Block not found' });
+    }
+
+    if (!isCourseManager(block.module?.course, req.user)) {
+      await transaction.rollback();
+      return res.status(403).json({
+        error: 'Forbidden: only the course author or an admin can modify this block',
+      });
     }
 
     const { moduleId } = block;

@@ -16,6 +16,12 @@ function hasEditorAccess(user) {
   return ['instructor', 'admin'].includes(user?.role);
 }
 
+function isCourseManager(course, user) {
+  if (!course) return false;
+  if (user?.role === 'admin') return true;
+  return user?.id != null && course.authorId === user.id;
+}
+
 function normalizeOptionalUrl(value) {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
@@ -333,6 +339,12 @@ async function updateCourse(req, res, next) {
       return res.status(404).json({ error: 'Curso no encontrado' });
     }
 
+    if (!isCourseManager(course, req.user)) {
+      return res.status(403).json({
+        error: 'Solo el autor del curso o un administrador puede actualizarlo',
+      });
+    }
+
     if (req.body?.title !== undefined) {
       if (
         typeof req.body.title !== 'string' ||
@@ -414,9 +426,7 @@ async function deleteCourse(req, res, next) {
       return res.status(404).json({ error: 'Curso no encontrado' });
     }
 
-    const isAdmin = req.user?.role === 'admin';
-    const isAuthor = isValidUuid(req.user?.id) && course.authorId === req.user.id;
-    if (!isAdmin && !isAuthor) {
+    if (!isCourseManager(course, req.user)) {
       await transaction.rollback();
       return res.status(403).json({
         error: 'Solo el autor del curso o un administrador puede eliminarlo',
@@ -476,6 +486,13 @@ async function createCourseModule(req, res, next) {
     if (!course) {
       await transaction.rollback();
       return res.status(404).json({ error: 'Curso no encontrado' });
+    }
+
+    if (!isCourseManager(course, req.user)) {
+      await transaction.rollback();
+      return res.status(403).json({
+        error: 'Solo el autor del curso o un administrador puede modificarlo',
+      });
     }
 
     const maxOrderIndex = await Module.max('orderIndex', {
@@ -563,6 +580,13 @@ async function reorderCourseModules(req, res, next) {
     if (!course) {
       await transaction.rollback();
       return res.status(404).json({ error: 'Curso no encontrado' });
+    }
+
+    if (!isCourseManager(course, req.user)) {
+      await transaction.rollback();
+      return res.status(403).json({
+        error: 'Solo el autor del curso o un administrador puede modificarlo',
+      });
     }
 
     const modules = await Module.findAll({

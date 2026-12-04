@@ -37,14 +37,18 @@ class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
   bool _isMutating = false;
   bool _isIssuingCertificate = false;
   bool _isPurchasing = false;
-  late bool _editorBypassLocks;
+  bool _isEditorMode = false;
   String? _errorMessage;
+
+  bool get _isAuthor {
+    final course = _course;
+    if (course == null) return false;
+    return course.authorId == widget.user.id || widget.user.role == 'admin';
+  }
 
   @override
   void initState() {
     super.initState();
-    _editorBypassLocks =
-        widget.user.role == 'instructor' || widget.user.role == 'admin';
     _loadSyllabus();
   }
 
@@ -142,7 +146,7 @@ class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
       _showSnackBar('Compra el curso para desbloquear este contenido');
       return;
     }
-    if (!unlocked && !_editorBypassLocks) {
+    if (!unlocked && !_isEditorMode) {
       _showSnackBar(
         'Completa el módulo o examen anterior para desbloquear este contenido',
       );
@@ -428,26 +432,30 @@ class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isAuthor = _isAuthor;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(_course?.title ?? 'Temario del curso'),
         actions: [
-          FilterChip(
-            label: const Text('Modo Editor'),
-            selected: _editorBypassLocks,
-            onSelected: (val) => setState(() => _editorBypassLocks = val),
-          ),
-          const SizedBox(width: 8),
+          if (isAuthor) ...[
+            FilterChip(
+              label: const Text('Modo Editor'),
+              selected: _isEditorMode,
+              onSelected: (val) => setState(() => _isEditorMode = val),
+            ),
+            const SizedBox(width: 8),
+          ],
         ],
       ),
-      floatingActionButton: (_isLoading || _course == null)
-          ? null
-          : FloatingActionButton.extended(
-              onPressed: _isMutating ? null : _openAddMenu,
-              icon: const Icon(Icons.add),
-              label: const Text('Agregar'),
-            ),
+      floatingActionButton:
+          (_isLoading || _course == null || !isAuthor || !_isEditorMode)
+              ? null
+              : FloatingActionButton.extended(
+                  onPressed: _isMutating ? null : _openAddMenu,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Agregar'),
+                ),
       body: _buildBody(theme),
     );
   }
@@ -633,7 +641,8 @@ class _CourseSyllabusScreenState extends State<CourseSyllabusScreen> {
                   totalCount: modules.length,
                   unlocked: unlocked,
                   editorBypassLocks:
-                      _editorBypassLocks && _hasCourseAccess(_course!),
+                      _isEditorMode && _hasCourseAccess(_course!),
+                  showEditorActions: _isAuthor && _isEditorMode,
                   isMutating: _isMutating,
                   onTap: () => _openModule(_course!, item, unlocked),
                   onEdit: () => _openEditor(item),
@@ -655,6 +664,7 @@ class _SyllabusItemCard extends StatelessWidget {
   final int totalCount;
   final bool unlocked;
   final bool editorBypassLocks;
+  final bool showEditorActions;
   final bool isMutating;
   final VoidCallback onTap;
   final VoidCallback onEdit;
@@ -668,6 +678,7 @@ class _SyllabusItemCard extends StatelessWidget {
     required this.totalCount,
     required this.unlocked,
     required this.editorBypassLocks,
+    required this.showEditorActions,
     required this.isMutating,
     required this.onTap,
     required this.onEdit,
@@ -804,41 +815,44 @@ class _SyllabusItemCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                const Divider(height: 18),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    IconButton(
-                      tooltip: 'Editar contenido',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: isMutating ? null : onEdit,
-                      icon: const Icon(Icons.edit_note),
-                    ),
-                    IconButton(
-                      tooltip: 'Subir',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: (isMutating || index == 0) ? null : onMoveUp,
-                      icon: const Icon(Icons.arrow_upward),
-                    ),
-                    IconButton(
-                      tooltip: 'Bajar',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: (isMutating || index == totalCount - 1)
-                          ? null
-                          : onMoveDown,
-                      icon: const Icon(Icons.arrow_downward),
-                    ),
-                    IconButton(
-                      tooltip: 'Eliminar',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: isMutating ? null : onDelete,
-                      icon: Icon(
-                        Icons.delete_outline,
-                        color: colorScheme.error,
+                if (showEditorActions) ...[
+                  const Divider(height: 18),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      IconButton(
+                        tooltip: 'Editar contenido',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: isMutating ? null : onEdit,
+                        icon: const Icon(Icons.edit_note),
                       ),
-                    ),
-                  ],
-                ),
+                      IconButton(
+                        tooltip: 'Subir',
+                        visualDensity: VisualDensity.compact,
+                        onPressed:
+                            (isMutating || index == 0) ? null : onMoveUp,
+                        icon: const Icon(Icons.arrow_upward),
+                      ),
+                      IconButton(
+                        tooltip: 'Bajar',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: (isMutating || index == totalCount - 1)
+                            ? null
+                            : onMoveDown,
+                        icon: const Icon(Icons.arrow_downward),
+                      ),
+                      IconButton(
+                        tooltip: 'Eliminar',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: isMutating ? null : onDelete,
+                        icon: Icon(
+                          Icons.delete_outline,
+                          color: colorScheme.error,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),

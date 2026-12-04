@@ -141,7 +141,7 @@ describe('LMS Backend Polymorphic Blocks Verification', () => {
   it('POST /api/modules/:moduleId/blocks validates TEXT markdown and creates draft block', async () => {
     const moduleId = '11111111-1111-4111-8111-111111111111';
     const signedJwt = jwt.sign(
-      { id: 'user-1', role: 'student' },
+      { id: 'local-dev-user', role: 'student' },
       process.env.JWT_SECRET || 'dev-lms-secret-key',
       { algorithm: 'HS256' }
     );
@@ -156,7 +156,11 @@ describe('LMS Backend Polymorphic Blocks Verification', () => {
     );
     assert.equal(emptyMarkdownRes.status, 400);
 
-    Module.findByPk = async (id) => ({ id, title: 'Module 1' });
+    Module.findByPk = async (id) => ({
+      id,
+      title: 'Module 1',
+      course: { authorId: 'local-dev-user' },
+    });
     Block.max = async () => 2;
     Block.create = async (payload) => ({
       id: '55555555-5555-4555-8555-555555555555',
@@ -184,6 +188,7 @@ describe('LMS Backend Polymorphic Blocks Verification', () => {
       type: 'TEXT',
       isPublished: true,
       content: { markdown: 'old' },
+      module: { course: { authorId: 'local-dev-user' } },
       async save() {
         return this;
       },
@@ -216,6 +221,7 @@ describe('LMS Backend Polymorphic Blocks Verification', () => {
     Block.findByPk = async () => ({
       id: blockId,
       moduleId: '11111111-1111-4111-8111-111111111111',
+      module: { course: { authorId: 'local-dev-user' } },
       async destroy() {},
     });
     Block.findAll = async () => [remainingBlock];
@@ -233,6 +239,7 @@ describe('LMS Backend Polymorphic Blocks Verification', () => {
     const mockModule = {
       id: moduleId,
       isPublished: false,
+      course: { authorId: 'local-dev-user' },
       async save() {
         return this;
       },
@@ -266,7 +273,11 @@ describe('LMS Backend Polymorphic Blocks Verification', () => {
 
   it('POST /api/modules/:moduleId/blocks validates CARD schema and normalizes optional fields', async () => {
     const moduleId = '11111111-1111-4111-8111-111111111111';
-    Module.findByPk = async (id) => ({ id, title: 'Module 1' });
+    Module.findByPk = async (id) => ({
+      id,
+      title: 'Module 1',
+      course: { authorId: 'local-dev-user' },
+    });
     Block.max = async () => 0;
     Block.create = async (payload) => ({
       id: '77777777-7777-4777-8777-777777777777',
@@ -341,7 +352,11 @@ describe('LMS Backend Polymorphic Blocks Verification', () => {
 
   it('POST /api/modules/:moduleId/blocks validates MULTIPLE_CHOICE schema', async () => {
     const moduleId = '11111111-1111-4111-8111-111111111111';
-    Module.findByPk = async (id) => ({ id, title: 'Module 1' });
+    Module.findByPk = async (id) => ({
+      id,
+      title: 'Module 1',
+      course: { authorId: 'local-dev-user' },
+    });
     Block.max = async () => 0;
     Block.create = async (payload) => ({ id: 'mc-1', ...payload });
 
@@ -384,7 +399,11 @@ describe('LMS Backend Polymorphic Blocks Verification', () => {
 
   it('POST /api/modules/:moduleId/blocks validates TRUE_FALSE schema', async () => {
     const moduleId = '11111111-1111-4111-8111-111111111111';
-    Module.findByPk = async (id) => ({ id, title: 'Module 1' });
+    Module.findByPk = async (id) => ({
+      id,
+      title: 'Module 1',
+      course: { authorId: 'local-dev-user' },
+    });
     Block.max = async () => 0;
     Block.create = async (payload) => ({ id: 'tf-1', ...payload });
 
@@ -414,7 +433,11 @@ describe('LMS Backend Polymorphic Blocks Verification', () => {
 
   it('POST /api/modules/:moduleId/blocks validates MATCHING schema and defaults instruction', async () => {
     const moduleId = '11111111-1111-4111-8111-111111111111';
-    Module.findByPk = async (id) => ({ id, title: 'Module 1' });
+    Module.findByPk = async (id) => ({
+      id,
+      title: 'Module 1',
+      course: { authorId: 'local-dev-user' },
+    });
     Block.max = async () => 0;
     Block.create = async (payload) => ({ id: 'match-1', ...payload });
 
@@ -456,7 +479,11 @@ describe('LMS Backend Polymorphic Blocks Verification', () => {
 
   it('POST /api/modules/:moduleId/blocks validates VIDEO YouTube URL and extracts videoId', async () => {
     const moduleId = '11111111-1111-4111-8111-111111111111';
-    Module.findByPk = async (id) => ({ id, title: 'Module 1' });
+    Module.findByPk = async (id) => ({
+      id,
+      title: 'Module 1',
+      course: { authorId: 'local-dev-user' },
+    });
     Block.max = async () => 0;
     Block.create = async (payload) => ({ id: 'vid-1', ...payload });
 
