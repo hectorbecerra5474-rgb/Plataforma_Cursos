@@ -44,7 +44,7 @@ async function startServer() {
     console.log('Database connection established successfully.');
 
     if (process.env.DB_SYNC !== 'false') {
-      await sequelize.sync();
+      await sequelize.sync({ alter: true });
       console.log('Sequelize models synchronized.');
       await ensureDefaultCourseSeed();
     }
