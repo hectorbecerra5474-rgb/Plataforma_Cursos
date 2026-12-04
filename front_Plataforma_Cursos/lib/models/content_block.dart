@@ -1,4 +1,5 @@
 import 'block_type.dart';
+import 'card_block_content.dart';
 
 class TextBlockContent {
   final String markdown;
@@ -34,6 +35,11 @@ class ContentBlock {
   TextBlockContent? get textContent {
     if (type != BlockType.text) return null;
     return TextBlockContent.fromJson(content);
+  }
+
+  CardBlockContent? get cardContent {
+    if (type != BlockType.card) return null;
+    return CardBlockContent.fromJson(content);
   }
 
   factory ContentBlock.fromJson(Map<String, dynamic> json) {

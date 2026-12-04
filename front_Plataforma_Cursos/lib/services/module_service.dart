@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import '../core/api_client.dart';
+import '../models/card_block_content.dart';
 import '../models/content_block.dart';
 import '../models/course_module.dart';
 
@@ -59,6 +60,43 @@ class ModuleService {
         throw const ModuleServiceException('Respuesta vacía del servidor');
       }
       return ContentBlock.fromJson(data);
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  Future<ContentBlock> createCardBlock(
+    String moduleId,
+    CardBlockContent card,
+  ) async {
+    try {
+      final response = await apiClient.dio.post<Map<String, dynamic>>(
+        '/api/modules/$moduleId/blocks',
+        data: {
+          'type': 'CARD',
+          'content': card.toJson(),
+        },
+      );
+      final data = response.data;
+      if (data == null) {
+        throw const ModuleServiceException('Respuesta vacía del servidor');
+      }
+      return ContentBlock.fromJson(data);
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  Future<List<ContentBlock>> getCourseCards(String moduleId) async {
+    try {
+      final response = await apiClient.dio.get<List<dynamic>>(
+        '/api/modules/$moduleId/course-cards',
+      );
+      final rawList = response.data ?? const [];
+      return rawList
+          .whereType<Map<String, dynamic>>()
+          .map(ContentBlock.fromJson)
+          .toList();
     } on DioException catch (e) {
       throw _mapDioError(e);
     }

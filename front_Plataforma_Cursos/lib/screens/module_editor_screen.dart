@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import '../models/block_type.dart';
+import '../models/card_block_content.dart';
 import '../models/content_block.dart';
 import '../models/course_module.dart';
 import '../services/module_service.dart';
 import '../widgets/blocks/block_renderer_widget.dart';
+import '../widgets/blocks/card_block_widget.dart';
 import '../widgets/blocks/text_block_widget.dart';
 
 class ModuleEditorScreen extends StatefulWidget {
@@ -116,18 +118,30 @@ class _ModuleEditorScreenState extends State<ModuleEditorScreen> {
                 const SizedBox(height: 12),
                 ...BlockType.values.map((type) {
                   final isText = type == BlockType.text;
+                  final isCard = type == BlockType.card;
+                  final isEnabled = isText || isCard;
+
+                  final String titleText;
+                  final IconData iconData;
+                  if (isText) {
+                    titleText = 'Texto (Markdown)';
+                    iconData = Icons.notes_rounded;
+                  } else if (isCard) {
+                    titleText = 'Tarjeta (LaTeX / Código / Imagen)';
+                    iconData = Icons.style_outlined;
+                  } else {
+                    titleText = type.displayLabel;
+                    iconData = Icons.extension_outlined;
+                  }
+
                   return ListTile(
-                    leading: Icon(
-                      isText ? Icons.notes_rounded : Icons.extension_outlined,
-                    ),
-                    title: Text(
-                      isText ? 'Texto (Markdown)' : type.displayLabel,
-                    ),
-                    trailing: isText
+                    leading: Icon(iconData),
+                    title: Text(titleText),
+                    trailing: isEnabled
                         ? const Icon(Icons.chevron_right)
                         : const Chip(label: Text('Próximamente')),
-                    enabled: isText,
-                    onTap: isText ? () => Navigator.pop(context, type) : null,
+                    enabled: isEnabled,
+                    onTap: isEnabled ? () => Navigator.pop(context, type) : null,
                   );
                 }),
               ],
@@ -137,8 +151,42 @@ class _ModuleEditorScreenState extends State<ModuleEditorScreen> {
       },
     );
 
-    if (selectedType == BlockType.text && mounted) {
+    if (!mounted) return;
+    if (selectedType == BlockType.text) {
       await _openTextBlockEditor();
+    } else if (selectedType == BlockType.card) {
+      await _openCardBlockEditor();
+    }
+  }
+
+  Future<void> _openBlockEditor(ContentBlock block) async {
+    if (block.type == BlockType.text) {
+      await _openTextBlockEditor(existingBlock: block);
+    } else if (block.type == BlockType.card) {
+      await _openCardBlockEditor(existingBlock: block);
+    }
+  }
+
+  Future<void> _openCardBlockEditor({ContentBlock? existingBlock}) async {
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => _CardBlockEditorSheet(
+        moduleId: widget.moduleId,
+        moduleService: widget.moduleService,
+        existingBlock: existingBlock,
+      ),
+    );
+
+    if (saved == true && mounted) {
+      await _loadModule();
+      _showSnackBar(
+        existingBlock == null
+            ? 'Tarjeta guardada como borrador.'
+            : 'Tarjeta actualizada como borrador.',
+      );
     }
   }
 
@@ -296,30 +344,49 @@ class _ModuleEditorScreenState extends State<ModuleEditorScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      Text(
-                        '#${block.orderIndex + 1}',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
+                      Expanded(
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              '#${block.orderIndex + 1}',
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            Chip(
+                              label: Text(block.type.displayLabel),
+                              visualDensity: VisualDensity.compact,
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            _StatusChip(isPublished: block.isPublished),
+                          ],
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Chip(
-                        label: Text(block.type.displayLabel),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      const SizedBox(width: 8),
-                      _StatusChip(isPublished: block.isPublished),
-                      const Spacer(),
-                      if (block.type == BlockType.text)
+                      if (block.type == BlockType.text ||
+                          block.type == BlockType.card)
                         IconButton(
                           tooltip: 'Editar bloque',
-                          onPressed: () =>
-                              _openTextBlockEditor(existingBlock: block),
+                          visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints(
+                            minWidth: 36,
+                            minHeight: 36,
+                          ),
+                          onPressed: () => _openBlockEditor(block),
                           icon: const Icon(Icons.edit),
                         ),
                       IconButton(
                         tooltip: 'Eliminar bloque',
+                        visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints(
+                          minWidth: 36,
+                          minHeight: 36,
+                        ),
                         onPressed: () => _confirmDeleteBlock(block),
                         icon: Icon(
                           Icons.delete_outline,
@@ -529,6 +596,288 @@ class _TextBlockEditorSheetState extends State<_TextBlockEditorSheet> {
                         )
                       : TextBlockWidget(markdown: _markdownController.text),
                 ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: _isSaving ? null : _save,
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                ),
+                child: _isSaving
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2.5),
+                      )
+                    : const Text('Guardar'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CardBlockEditorSheet extends StatefulWidget {
+  final String moduleId;
+  final ModuleService moduleService;
+  final ContentBlock? existingBlock;
+
+  const _CardBlockEditorSheet({
+    required this.moduleId,
+    required this.moduleService,
+    this.existingBlock,
+  });
+
+  @override
+  State<_CardBlockEditorSheet> createState() => _CardBlockEditorSheetState();
+}
+
+class _CardBlockEditorSheetState extends State<_CardBlockEditorSheet> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _titleController;
+  late final TextEditingController _tagController;
+  late final TextEditingController _descriptionController;
+  late final TextEditingController _valueController;
+  late final TextEditingController _languageController;
+
+  late CardResourceKind _resourceKind;
+  _EditorTab _tab = _EditorTab.write;
+  bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final existingCard = widget.existingBlock?.cardContent;
+    _titleController = TextEditingController(text: existingCard?.title ?? '');
+    _tagController = TextEditingController(text: existingCard?.tag ?? '');
+    _descriptionController =
+        TextEditingController(text: existingCard?.description ?? '');
+    _valueController =
+        TextEditingController(text: existingCard?.resource.value ?? '');
+    _languageController =
+        TextEditingController(text: existingCard?.resource.language ?? '');
+    _resourceKind = existingCard?.resource.kind ?? CardResourceKind.latex;
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _tagController.dispose();
+    _descriptionController.dispose();
+    _valueController.dispose();
+    _languageController.dispose();
+    super.dispose();
+  }
+
+  CardBlockContent _buildCardContent() {
+    final trimmedLang = _languageController.text.trim();
+    return CardBlockContent(
+      title: _titleController.text.trim(),
+      tag: _tagController.text.trim(),
+      description: _descriptionController.text.trim(),
+      resource: CardResource(
+        kind: _resourceKind,
+        value: _valueController.text,
+        language: _resourceKind == CardResourceKind.code &&
+                trimmedLang.isNotEmpty
+            ? trimmedLang
+            : null,
+      ),
+    );
+  }
+
+  Future<void> _save() async {
+    if (_isSaving) return;
+
+    if (_tab == _EditorTab.preview) {
+      if (_titleController.text.trim().isEmpty ||
+          _valueController.text.trim().isEmpty) {
+        setState(() => _tab = _EditorTab.write);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _formKey.currentState?.validate();
+        });
+        return;
+      }
+    } else if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+
+    setState(() => _isSaving = true);
+    final card = _buildCardContent();
+
+    try {
+      if (widget.existingBlock == null) {
+        await widget.moduleService.createCardBlock(widget.moduleId, card);
+      } else {
+        await widget.moduleService.updateBlockContent(
+          widget.existingBlock!.id,
+          card.toJson(),
+        );
+      }
+
+      if (!mounted) return;
+      Navigator.pop(context, true);
+    } on ModuleServiceException catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
+  }
+
+  String get _valueHint {
+    switch (_resourceKind) {
+      case CardResourceKind.latex:
+        return r'\forall x \in \mathbb{R}, x^2 \ge 0';
+      case CardResourceKind.code:
+        return 'def suma(a, b):\n    return a + b';
+      case CardResourceKind.image:
+        return 'https://ejemplo.com/imagen.png';
+      case CardResourceKind.text:
+        return 'Texto corto o símbolo literal';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final isEditing = widget.existingBlock != null;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, bottomInset + 20),
+      child: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                isEditing ? 'Editar tarjeta' : 'Nueva tarjeta',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+              ),
+              const SizedBox(height: 12),
+              SegmentedButton<_EditorTab>(
+                segments: const [
+                  ButtonSegment<_EditorTab>(
+                    value: _EditorTab.write,
+                    icon: Icon(Icons.edit_outlined),
+                    label: Text('Escribir'),
+                  ),
+                  ButtonSegment<_EditorTab>(
+                    value: _EditorTab.preview,
+                    icon: Icon(Icons.visibility_outlined),
+                    label: Text('Vista previa'),
+                  ),
+                ],
+                selected: {_tab},
+                onSelectionChanged: _isSaving
+                    ? null
+                    : (selection) => setState(() => _tab = selection.first),
+              ),
+              const SizedBox(height: 16),
+              if (_tab == _EditorTab.write) ...[
+                TextFormField(
+                  controller: _titleController,
+                  enabled: !_isSaving,
+                  decoration: const InputDecoration(
+                    labelText: 'Título *',
+                    hintText: 'Ej. Cuantificador universal',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'El título es obligatorio';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _tagController,
+                  enabled: !_isSaving,
+                  decoration: const InputDecoration(
+                    labelText: 'Etiqueta (opcional)',
+                    hintText: 'Ej. #definicion',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<CardResourceKind>(
+                  initialValue: _resourceKind,
+                  decoration: const InputDecoration(
+                    labelText: 'Tipo de recurso *',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: CardResourceKind.values
+                      .map(
+                        (kind) => DropdownMenuItem<CardResourceKind>(
+                          value: kind,
+                          child: Text(kind.displayLabel),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: _isSaving
+                      ? null
+                      : (value) {
+                          if (value != null) {
+                            setState(() => _resourceKind = value);
+                          }
+                        },
+                ),
+                if (_resourceKind == CardResourceKind.code) ...[
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _languageController,
+                    enabled: !_isSaving,
+                    decoration: const InputDecoration(
+                      labelText: 'Lenguaje (opcional)',
+                      hintText: 'Ej. python, lean, dart',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _valueController,
+                  enabled: !_isSaving,
+                  maxLines: _resourceKind == CardResourceKind.image ? 2 : 4,
+                  minLines: _resourceKind == CardResourceKind.image ? 1 : 2,
+                  decoration: InputDecoration(
+                    labelText: 'Contenido del recurso (${_resourceKind.displayLabel}) *',
+                    hintText: _valueHint,
+                    alignLabelWithHint: true,
+                    border: const OutlineInputBorder(),
+                  ),
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'El contenido del recurso es obligatorio';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _descriptionController,
+                  enabled: !_isSaving,
+                  maxLines: 3,
+                  minLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Descripción (opcional)',
+                    hintText: 'Explica el concepto o fórmula brevemente',
+                    alignLabelWithHint: true,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ] else
+                CardBlockWidget(card: _buildCardContent()),
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: _isSaving ? null : _save,

@@ -1,6 +1,10 @@
 const { sequelize, Module, Block } = require('../models');
 const { ensureDefaultCourseSeed } = require('../seed/defaultCourseSeed');
-const { isValidUuid, validateBlockContent } = require('../utils/validators');
+const {
+  isValidUuid,
+  validateBlockContent,
+  normalizeBlockContent,
+} = require('../utils/validators');
 
 function buildModuleInclude(publishedOnly) {
   const blockInclude = {
@@ -123,7 +127,7 @@ async function createModuleBlock(req, res, next) {
         moduleId,
         type,
         orderIndex: nextOrderIndex,
-        content,
+        content: normalizeBlockContent(type, content),
         isPublished: false,
       },
       { transaction }
@@ -180,9 +184,50 @@ async function publishModule(req, res, next) {
   }
 }
 
+/**
+ * GET /api/modules/:moduleId/course-cards
+ * Returns all CARD blocks across every module belonging to the same course,
+ * ordered by Module.orderIndex ASC, Block.orderIndex ASC.
+ */
+async function getCourseCards(req, res, next) {
+  try {
+    const { moduleId } = req.params;
+
+    if (!isValidUuid(moduleId)) {
+      return res.status(400).json({ error: 'Invalid moduleId UUID format' });
+    }
+
+    const moduleRecord = await Module.findByPk(moduleId);
+    if (!moduleRecord) {
+      return res.status(404).json({ error: 'Module not found' });
+    }
+
+    const cards = await Block.findAll({
+      where: { type: 'CARD' },
+      include: [
+        {
+          model: Module,
+          as: 'module',
+          attributes: ['id', 'title', 'orderIndex', 'courseId'],
+          where: { courseId: moduleRecord.courseId },
+        },
+      ],
+      order: [
+        [{ model: Module, as: 'module' }, 'orderIndex', 'ASC'],
+        ['orderIndex', 'ASC'],
+      ],
+    });
+
+    return res.status(200).json(cards);
+  } catch (err) {
+    return next(err);
+  }
+}
+
 module.exports = {
   getDefaultModule,
   getModuleById,
   createModuleBlock,
   publishModule,
+  getCourseCards,
 };

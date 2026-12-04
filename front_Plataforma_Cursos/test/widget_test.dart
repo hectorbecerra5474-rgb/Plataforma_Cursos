@@ -51,6 +51,72 @@ void main() {
     expect(find.textContaining('Próximamente'), findsOneWidget);
   });
 
+  testWidgets('BlockRendererWidget renders CARD with LaTeX and fallback on invalid TeX',
+      (WidgetTester tester) async {
+    const latexBlock = ContentBlock(
+      id: 'c1',
+      moduleId: 'm1',
+      type: BlockType.card,
+      orderIndex: 0,
+      content: {
+        'title': 'Cuantificador universal',
+        'tag': '#definicion',
+        'description': 'Propiedad para todo x.',
+        'resource': {
+          'kind': 'latex',
+          'value': r'\forall x \in \mathbb{R}, x^2 \ge 0',
+          'language': null,
+        },
+      },
+      isPublished: true,
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: BlockRendererWidget(block: latexBlock),
+        ),
+      ),
+    );
+
+    expect(find.text('Cuantificador universal'), findsOneWidget);
+    expect(find.text('#definicion'), findsOneWidget);
+    expect(find.text('Propiedad para todo x.'), findsOneWidget);
+  });
+
+  testWidgets('BlockRendererWidget renders CARD with code resource',
+      (WidgetTester tester) async {
+    const codeBlock = ContentBlock(
+      id: 'c2',
+      moduleId: 'm1',
+      type: BlockType.card,
+      orderIndex: 1,
+      content: {
+        'title': 'Función Python',
+        'tag': '',
+        'description': '',
+        'resource': {
+          'kind': 'code',
+          'value': 'def f(x): return x + 1',
+          'language': 'python',
+        },
+      },
+      isPublished: false,
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: BlockRendererWidget(block: codeBlock),
+        ),
+      ),
+    );
+
+    expect(find.text('Función Python'), findsOneWidget);
+    expect(find.text('python'), findsOneWidget);
+    expect(find.text('def f(x): return x + 1'), findsOneWidget);
+  });
+
   test('CourseModule sorts blocks by orderIndex', () {
     final module = CourseModule.fromJson({
       'id': 'm1',

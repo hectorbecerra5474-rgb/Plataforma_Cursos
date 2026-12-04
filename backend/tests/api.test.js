@@ -263,4 +263,79 @@ describe('LMS Backend Polymorphic Blocks Verification', () => {
     assert.equal(blocksUpdated, true);
     assert.equal(res.data.blocks[0].isPublished, true);
   });
+
+  it('POST /api/modules/:moduleId/blocks validates CARD schema and normalizes optional fields', async () => {
+    const moduleId = '11111111-1111-4111-8111-111111111111';
+    Module.findByPk = async (id) => ({ id, title: 'Module 1' });
+    Block.max = async () => 0;
+    Block.create = async (payload) => ({
+      id: '77777777-7777-4777-8777-777777777777',
+      ...payload,
+    });
+
+    const invalidRes = await request('POST', `/api/modules/${moduleId}/blocks`, {
+      headers: { Authorization: `Bearer ${LOCAL_TEST_TOKEN}` },
+      body: {
+        type: 'CARD',
+        content: {
+          title: '',
+          resource: { kind: 'invalid', value: 'x' },
+        },
+      },
+    });
+    assert.equal(invalidRes.status, 400);
+
+    const validRes = await request('POST', `/api/modules/${moduleId}/blocks`, {
+      headers: { Authorization: `Bearer ${LOCAL_TEST_TOKEN}` },
+      body: {
+        type: 'CARD',
+        content: {
+          title: ' Cuantificador universal ',
+          resource: {
+            kind: 'latex',
+            value: '\\forall x \\in \\mathbb{R}, x^2 \\ge 0',
+          },
+        },
+      },
+    });
+    assert.equal(validRes.status, 201);
+    assert.equal(validRes.data.content.title, 'Cuantificador universal');
+    assert.equal(validRes.data.content.tag, '');
+    assert.equal(validRes.data.content.description, '');
+    assert.equal(validRes.data.content.resource.language, null);
+  });
+
+  it('GET /api/modules/:moduleId/course-cards returns ordered CARD blocks across the course', async () => {
+    const moduleId = '11111111-1111-4111-8111-111111111111';
+    const courseId = '22222222-2222-4222-8222-222222222222';
+    let capturedQuery;
+
+    Module.findByPk = async (id) => ({ id, courseId });
+    Block.findAll = async (options) => {
+      capturedQuery = options;
+      return [
+        {
+          id: 'c1',
+          type: 'CARD',
+          orderIndex: 0,
+          content: { title: 'Card 1', resource: { kind: 'text', value: 'A' } },
+        },
+      ];
+    };
+
+    const res = await request(
+      'GET',
+      `/api/modules/${moduleId}/course-cards`,
+      { headers: { Authorization: `Bearer ${LOCAL_TEST_TOKEN}` } }
+    );
+
+    assert.equal(res.status, 200);
+    assert.equal(res.data.length, 1);
+    assert.deepEqual(capturedQuery.where, { type: 'CARD' });
+    assert.deepEqual(capturedQuery.include[0].where, { courseId });
+    assert.deepEqual(capturedQuery.order, [
+      [{ model: Module, as: 'module' }, 'orderIndex', 'ASC'],
+      ['orderIndex', 'ASC'],
+    ]);
+  });
 });

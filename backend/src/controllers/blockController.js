@@ -1,5 +1,9 @@
 const { sequelize, Block } = require('../models');
-const { isValidUuid, validateBlockContent } = require('../utils/validators');
+const {
+  isValidUuid,
+  validateBlockContent,
+  normalizeBlockContent,
+} = require('../utils/validators');
 
 /**
  * PUT /api/blocks/:blockId
@@ -34,7 +38,7 @@ async function updateBlockContent(req, res, next) {
       block.orderIndex = orderIndex;
     }
 
-    block.content = content;
+    block.content = normalizeBlockContent(block.type, content);
     block.isPublished = typeof isPublished === 'boolean' ? isPublished : false;
     await block.save();
 
