@@ -1,5 +1,9 @@
 import 'block_type.dart';
 import 'card_block_content.dart';
+import 'matching_block_content.dart';
+import 'multiple_choice_block_content.dart';
+import 'true_false_block_content.dart';
+import 'video_block_content.dart';
 
 class TextBlockContent {
   final String markdown;
@@ -40,6 +44,26 @@ class ContentBlock {
   CardBlockContent? get cardContent {
     if (type != BlockType.card) return null;
     return CardBlockContent.fromJson(content);
+  }
+
+  MultipleChoiceBlockContent? get multipleChoiceContent {
+    if (type != BlockType.multipleChoice) return null;
+    return MultipleChoiceBlockContent.fromJson(content);
+  }
+
+  TrueFalseBlockContent? get trueFalseContent {
+    if (type != BlockType.trueFalse) return null;
+    return TrueFalseBlockContent.fromJson(content);
+  }
+
+  MatchingBlockContent? get matchingContent {
+    if (type != BlockType.matching) return null;
+    return MatchingBlockContent.fromJson(content);
+  }
+
+  VideoBlockContent? get videoContent {
+    if (type != BlockType.video) return null;
+    return VideoBlockContent.fromJson(content);
   }
 
   factory ContentBlock.fromJson(Map<String, dynamic> json) {

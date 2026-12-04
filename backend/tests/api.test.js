@@ -338,4 +338,153 @@ describe('LMS Backend Polymorphic Blocks Verification', () => {
       ['orderIndex', 'ASC'],
     ]);
   });
+
+  it('POST /api/modules/:moduleId/blocks validates MULTIPLE_CHOICE schema', async () => {
+    const moduleId = '11111111-1111-4111-8111-111111111111';
+    Module.findByPk = async (id) => ({ id, title: 'Module 1' });
+    Block.max = async () => 0;
+    Block.create = async (payload) => ({ id: 'mc-1', ...payload });
+
+    const noCorrectRes = await request(
+      'POST',
+      `/api/modules/${moduleId}/blocks`,
+      {
+        headers: { Authorization: `Bearer ${LOCAL_TEST_TOKEN}` },
+        body: {
+          type: 'MULTIPLE_CHOICE',
+          content: {
+            question: 'Pregunta?',
+            options: [
+              { id: '1', text: 'A', isCorrect: false },
+              { id: '2', text: 'B', isCorrect: false },
+            ],
+          },
+        },
+      }
+    );
+    assert.equal(noCorrectRes.status, 400);
+
+    const validRes = await request('POST', `/api/modules/${moduleId}/blocks`, {
+      headers: { Authorization: `Bearer ${LOCAL_TEST_TOKEN}` },
+      body: {
+        type: 'MULTIPLE_CHOICE',
+        content: {
+          question: '¿Cuantificadores?',
+          options: [
+            { id: 'opt-1', text: 'Universal', isCorrect: true },
+            { id: 'opt-2', text: 'Condicional', isCorrect: false },
+          ],
+          explanation: 'Explicación',
+        },
+      },
+    });
+    assert.equal(validRes.status, 201);
+    assert.equal(validRes.data.content.options.length, 2);
+  });
+
+  it('POST /api/modules/:moduleId/blocks validates TRUE_FALSE schema', async () => {
+    const moduleId = '11111111-1111-4111-8111-111111111111';
+    Module.findByPk = async (id) => ({ id, title: 'Module 1' });
+    Block.max = async () => 0;
+    Block.create = async (payload) => ({ id: 'tf-1', ...payload });
+
+    const badBoolRes = await request(
+      'POST',
+      `/api/modules/${moduleId}/blocks`,
+      {
+        headers: { Authorization: `Bearer ${LOCAL_TEST_TOKEN}` },
+        body: {
+          type: 'TRUE_FALSE',
+          content: { question: '¿Es válido?', correctAnswer: 'true' },
+        },
+      }
+    );
+    assert.equal(badBoolRes.status, 400);
+
+    const validRes = await request('POST', `/api/modules/${moduleId}/blocks`, {
+      headers: { Authorization: `Bearer ${LOCAL_TEST_TOKEN}` },
+      body: {
+        type: 'TRUE_FALSE',
+        content: { question: '¬¬A → A es válido', correctAnswer: true },
+      },
+    });
+    assert.equal(validRes.status, 201);
+    assert.equal(validRes.data.content.correctAnswer, true);
+  });
+
+  it('POST /api/modules/:moduleId/blocks validates MATCHING schema and defaults instruction', async () => {
+    const moduleId = '11111111-1111-4111-8111-111111111111';
+    Module.findByPk = async (id) => ({ id, title: 'Module 1' });
+    Block.max = async () => 0;
+    Block.create = async (payload) => ({ id: 'match-1', ...payload });
+
+    const onePairRes = await request(
+      'POST',
+      `/api/modules/${moduleId}/blocks`,
+      {
+        headers: { Authorization: `Bearer ${LOCAL_TEST_TOKEN}` },
+        body: {
+          type: 'MATCHING',
+          content: {
+            pairs: [
+              { id: 'p1', left: { kind: 'latex', value: '\\forall' }, right: 'Para todo' },
+            ],
+          },
+        },
+      }
+    );
+    assert.equal(onePairRes.status, 400);
+
+    const validRes = await request('POST', `/api/modules/${moduleId}/blocks`, {
+      headers: { Authorization: `Bearer ${LOCAL_TEST_TOKEN}` },
+      body: {
+        type: 'MATCHING',
+        content: {
+          pairs: [
+            { id: 'p1', left: { kind: 'latex', value: '\\forall' }, right: 'Para todo' },
+            { id: 'p2', left: { kind: 'latex', value: '\\exists' }, right: 'Existe' },
+          ],
+        },
+      },
+    });
+    assert.equal(validRes.status, 201);
+    assert.equal(
+      validRes.data.content.instruction,
+      'Relaciona los pares correspondientes'
+    );
+  });
+
+  it('POST /api/modules/:moduleId/blocks validates VIDEO YouTube URL and extracts videoId', async () => {
+    const moduleId = '11111111-1111-4111-8111-111111111111';
+    Module.findByPk = async (id) => ({ id, title: 'Module 1' });
+    Block.max = async () => 0;
+    Block.create = async (payload) => ({ id: 'vid-1', ...payload });
+
+    const badUrlRes = await request(
+      'POST',
+      `/api/modules/${moduleId}/blocks`,
+      {
+        headers: { Authorization: `Bearer ${LOCAL_TEST_TOKEN}` },
+        body: {
+          type: 'VIDEO',
+          content: { url: 'https://vimeo.com/123456' },
+        },
+      }
+    );
+    assert.equal(badUrlRes.status, 400);
+
+    const validRes = await request('POST', `/api/modules/${moduleId}/blocks`, {
+      headers: { Authorization: `Bearer ${LOCAL_TEST_TOKEN}` },
+      body: {
+        type: 'VIDEO',
+        content: {
+          title: 'Intro',
+          url: 'https://youtu.be/dQw4w9WgXcQ',
+          caption: 'Demo',
+        },
+      },
+    });
+    assert.equal(validRes.status, 201);
+    assert.equal(validRes.data.content.videoId, 'dQw4w9WgXcQ');
+  });
 });

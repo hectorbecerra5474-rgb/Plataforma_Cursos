@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plataforma_cursos_app/models/block_type.dart';
 import 'package:plataforma_cursos_app/models/content_block.dart';
 import 'package:plataforma_cursos_app/models/course_module.dart';
+import 'package:plataforma_cursos_app/models/video_block_content.dart';
 import 'package:plataforma_cursos_app/widgets/blocks/block_renderer_widget.dart';
 
 void main() {
@@ -29,12 +30,12 @@ void main() {
     expect(find.text('Contenido de prueba.'), findsOneWidget);
   });
 
-  testWidgets('BlockRendererWidget renders placeholder for unsupported types',
+  testWidgets('BlockRendererWidget renders placeholder for BUILD type',
       (WidgetTester tester) async {
     const block = ContentBlock(
       id: 'b2',
       moduleId: 'm1',
-      type: BlockType.multipleChoice,
+      type: BlockType.build,
       orderIndex: 1,
       content: {},
       isPublished: false,
@@ -49,6 +50,95 @@ void main() {
     );
 
     expect(find.textContaining('Próximamente'), findsOneWidget);
+  });
+
+  testWidgets('MultipleChoiceBlockWidget verifies answer and shows explanation',
+      (WidgetTester tester) async {
+    const mcBlock = ContentBlock(
+      id: 'mc1',
+      moduleId: 'm1',
+      type: BlockType.multipleChoice,
+      orderIndex: 2,
+      content: {
+        'question': '¿Cuantificadores?',
+        'options': [
+          {'id': 'opt-1', 'text': 'Universal', 'isCorrect': true},
+          {'id': 'opt-2', 'text': 'Condicional', 'isCorrect': false},
+        ],
+        'explanation': '∀ es un cuantificador.',
+      },
+      isPublished: true,
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: BlockRendererWidget(block: mcBlock),
+        ),
+      ),
+    );
+
+    expect(find.text('Selecciona una opción'), findsOneWidget);
+    await tester.tap(find.text('Universal'));
+    await tester.pump();
+    await tester.tap(find.text('Verificar respuesta'));
+    await tester.pump();
+
+    expect(find.text('∀ es un cuantificador.'), findsOneWidget);
+    expect(find.text('Reintentar'), findsOneWidget);
+  });
+
+  testWidgets('TrueFalseBlockWidget evaluates selection and shows explanation',
+      (WidgetTester tester) async {
+    const tfBlock = ContentBlock(
+      id: 'tf1',
+      moduleId: 'm1',
+      type: BlockType.trueFalse,
+      orderIndex: 3,
+      content: {
+        'question': '¬¬A → A es válido.',
+        'correctAnswer': true,
+        'explanation': 'Doble negación.',
+      },
+      isPublished: true,
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: BlockRendererWidget(block: tfBlock),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Verdadero'));
+    await tester.pump();
+
+    expect(find.text('Doble negación.'), findsOneWidget);
+    expect(find.text('Reintentar'), findsOneWidget);
+  });
+
+  test('VideoBlockContent.extractYoutubeId supports standard YouTube URLs', () {
+    expect(
+      VideoBlockContent.extractYoutubeId(
+        'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+      ),
+      'dQw4w9WgXcQ',
+    );
+    expect(
+      VideoBlockContent.extractYoutubeId('https://youtu.be/dQw4w9WgXcQ'),
+      'dQw4w9WgXcQ',
+    );
+    expect(
+      VideoBlockContent.extractYoutubeId(
+        'https://www.youtube.com/shorts/dQw4w9WgXcQ',
+      ),
+      'dQw4w9WgXcQ',
+    );
+    expect(
+      VideoBlockContent.extractYoutubeId('https://vimeo.com/123456'),
+      isNull,
+    );
   });
 
   testWidgets('BlockRendererWidget renders CARD with LaTeX and fallback on invalid TeX',

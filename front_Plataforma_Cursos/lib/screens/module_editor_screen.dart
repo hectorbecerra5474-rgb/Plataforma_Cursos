@@ -7,6 +7,7 @@ import '../services/module_service.dart';
 import '../widgets/blocks/block_renderer_widget.dart';
 import '../widgets/blocks/card_block_widget.dart';
 import '../widgets/blocks/text_block_widget.dart';
+import '../widgets/editors/interactive_block_editors.dart';
 
 class ModuleEditorScreen extends StatefulWidget {
   final String moduleId;
@@ -117,21 +118,39 @@ class _ModuleEditorScreenState extends State<ModuleEditorScreen> {
                 ),
                 const SizedBox(height: 12),
                 ...BlockType.values.map((type) {
-                  final isText = type == BlockType.text;
-                  final isCard = type == BlockType.card;
-                  final isEnabled = isText || isCard;
+                  final isEnabled = type != BlockType.build;
 
                   final String titleText;
                   final IconData iconData;
-                  if (isText) {
-                    titleText = 'Texto (Markdown)';
-                    iconData = Icons.notes_rounded;
-                  } else if (isCard) {
-                    titleText = 'Tarjeta (LaTeX / Código / Imagen)';
-                    iconData = Icons.style_outlined;
-                  } else {
-                    titleText = type.displayLabel;
-                    iconData = Icons.extension_outlined;
+                  switch (type) {
+                    case BlockType.text:
+                      titleText = 'Texto (Markdown)';
+                      iconData = Icons.notes_rounded;
+                      break;
+                    case BlockType.card:
+                      titleText = 'Tarjeta (LaTeX / Código / Imagen)';
+                      iconData = Icons.style_outlined;
+                      break;
+                    case BlockType.multipleChoice:
+                      titleText = 'Opción Múltiple';
+                      iconData = Icons.checklist_rounded;
+                      break;
+                    case BlockType.trueFalse:
+                      titleText = 'Verdadero / Falso';
+                      iconData = Icons.rule_rounded;
+                      break;
+                    case BlockType.matching:
+                      titleText = 'Ligar Pares';
+                      iconData = Icons.compare_arrows_rounded;
+                      break;
+                    case BlockType.video:
+                      titleText = 'Video (YouTube)';
+                      iconData = Icons.play_circle_outline;
+                      break;
+                    case BlockType.build:
+                      titleText = type.displayLabel;
+                      iconData = Icons.extension_outlined;
+                      break;
                   }
 
                   return ListTile(
@@ -151,56 +170,72 @@ class _ModuleEditorScreenState extends State<ModuleEditorScreen> {
       },
     );
 
-    if (!mounted) return;
-    if (selectedType == BlockType.text) {
-      await _openTextBlockEditor();
-    } else if (selectedType == BlockType.card) {
-      await _openCardBlockEditor();
-    }
+    if (!mounted || selectedType == null) return;
+    await _openEditorForType(selectedType);
   }
 
   Future<void> _openBlockEditor(ContentBlock block) async {
-    if (block.type == BlockType.text) {
-      await _openTextBlockEditor(existingBlock: block);
-    } else if (block.type == BlockType.card) {
-      await _openCardBlockEditor(existingBlock: block);
-    }
+    await _openEditorForType(block.type, existingBlock: block);
   }
 
-  Future<void> _openCardBlockEditor({ContentBlock? existingBlock}) async {
+  Future<void> _openEditorForType(
+    BlockType type, {
+    ContentBlock? existingBlock,
+  }) async {
+    Widget? sheet;
+    switch (type) {
+      case BlockType.text:
+        sheet = _TextBlockEditorSheet(
+          moduleId: widget.moduleId,
+          moduleService: widget.moduleService,
+          existingBlock: existingBlock,
+        );
+        break;
+      case BlockType.card:
+        sheet = _CardBlockEditorSheet(
+          moduleId: widget.moduleId,
+          moduleService: widget.moduleService,
+          existingBlock: existingBlock,
+        );
+        break;
+      case BlockType.multipleChoice:
+        sheet = MultipleChoiceBlockEditorSheet(
+          moduleId: widget.moduleId,
+          moduleService: widget.moduleService,
+          existingBlock: existingBlock,
+        );
+        break;
+      case BlockType.trueFalse:
+        sheet = TrueFalseBlockEditorSheet(
+          moduleId: widget.moduleId,
+          moduleService: widget.moduleService,
+          existingBlock: existingBlock,
+        );
+        break;
+      case BlockType.matching:
+        sheet = MatchingBlockEditorSheet(
+          moduleId: widget.moduleId,
+          moduleService: widget.moduleService,
+          existingBlock: existingBlock,
+        );
+        break;
+      case BlockType.video:
+        sheet = VideoBlockEditorSheet(
+          moduleId: widget.moduleId,
+          moduleService: widget.moduleService,
+          existingBlock: existingBlock,
+        );
+        break;
+      case BlockType.build:
+        return;
+    }
+
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (_) => _CardBlockEditorSheet(
-        moduleId: widget.moduleId,
-        moduleService: widget.moduleService,
-        existingBlock: existingBlock,
-      ),
-    );
-
-    if (saved == true && mounted) {
-      await _loadModule();
-      _showSnackBar(
-        existingBlock == null
-            ? 'Tarjeta guardada como borrador.'
-            : 'Tarjeta actualizada como borrador.',
-      );
-    }
-  }
-
-  Future<void> _openTextBlockEditor({ContentBlock? existingBlock}) async {
-    final saved = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (_) => _TextBlockEditorSheet(
-        moduleId: widget.moduleId,
-        moduleService: widget.moduleService,
-        existingBlock: existingBlock,
-      ),
+      builder: (_) => sheet!,
     );
 
     if (saved == true && mounted) {
@@ -368,8 +403,7 @@ class _ModuleEditorScreenState extends State<ModuleEditorScreen> {
                           ],
                         ),
                       ),
-                      if (block.type == BlockType.text ||
-                          block.type == BlockType.card)
+                      if (block.type != BlockType.build)
                         IconButton(
                           tooltip: 'Editar bloque',
                           visualDensity: VisualDensity.compact,

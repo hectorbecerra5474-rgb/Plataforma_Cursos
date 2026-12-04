@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import '../core/api_client.dart';
+import '../models/block_type.dart';
 import '../models/card_block_content.dart';
 import '../models/content_block.dart';
 import '../models/course_module.dart';
@@ -46,13 +47,17 @@ class ModuleService {
     }
   }
 
-  Future<ContentBlock> createTextBlock(String moduleId, String markdown) async {
+  Future<ContentBlock> createBlock(
+    String moduleId,
+    BlockType type,
+    Map<String, dynamic> content,
+  ) async {
     try {
       final response = await apiClient.dio.post<Map<String, dynamic>>(
         '/api/modules/$moduleId/blocks',
         data: {
-          'type': 'TEXT',
-          'content': {'markdown': markdown},
+          'type': type.toApiString(),
+          'content': content,
         },
       );
       final data = response.data;
@@ -65,26 +70,15 @@ class ModuleService {
     }
   }
 
+  Future<ContentBlock> createTextBlock(String moduleId, String markdown) {
+    return createBlock(moduleId, BlockType.text, {'markdown': markdown});
+  }
+
   Future<ContentBlock> createCardBlock(
     String moduleId,
     CardBlockContent card,
-  ) async {
-    try {
-      final response = await apiClient.dio.post<Map<String, dynamic>>(
-        '/api/modules/$moduleId/blocks',
-        data: {
-          'type': 'CARD',
-          'content': card.toJson(),
-        },
-      );
-      final data = response.data;
-      if (data == null) {
-        throw const ModuleServiceException('Respuesta vacía del servidor');
-      }
-      return ContentBlock.fromJson(data);
-    } on DioException catch (e) {
-      throw _mapDioError(e);
-    }
+  ) {
+    return createBlock(moduleId, BlockType.card, card.toJson());
   }
 
   Future<List<ContentBlock>> getCourseCards(String moduleId) async {
