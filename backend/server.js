@@ -4,6 +4,7 @@ const cors = require('cors');
 const { sequelize } = require('./src/models');
 const { ensureDefaultCourseSeed } = require('./src/seed/defaultCourseSeed');
 const authRoutes = require('./src/routes/authRoutes');
+const userRoutes = require('./src/routes/userRoutes');
 const courseRoutes = require('./src/routes/courseRoutes');
 const moduleRoutes = require('./src/routes/moduleRoutes');
 const blockRoutes = require('./src/routes/blockRoutes');
@@ -23,6 +24,7 @@ app.get('/health', (_req, res) => {
 app.use('/api/auth', authRoutes);
 
 // Protected LMS API routes
+app.use('/api/users', userRoutes);
 app.use('/api/courses', courseRoutes);
 app.use('/api/modules', moduleRoutes);
 app.use('/api/blocks', blockRoutes);

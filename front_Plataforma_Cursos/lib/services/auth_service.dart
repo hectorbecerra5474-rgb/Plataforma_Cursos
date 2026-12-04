@@ -104,6 +104,35 @@ class AuthService {
     await _storage.delete(key: ApiClient.tokenStorageKey);
   }
 
+  Future<Map<String, dynamic>> updateUsername(String newUsername) async {
+    try {
+      final response = await _apiClient.dio.patch<Map<String, dynamic>>(
+        '/api/auth/profile',
+        data: {'username': newUsername.trim()},
+      );
+      return response.data ?? <String, dynamic>{};
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    try {
+      await _apiClient.dio.patch<Map<String, dynamic>>(
+        '/api/auth/password',
+        data: {
+          'currentPassword': currentPassword,
+          'newPassword': newPassword,
+        },
+      );
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
   Future<AuthUser> _handleAuthResponse(Map<String, dynamic>? data) async {
     final token = data?['token']?.toString();
     final userJson = data?['user'];

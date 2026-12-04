@@ -1,11 +1,12 @@
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:material_ui/material_ui.dart';
 import 'core/api_client.dart';
-import 'screens/course_catalog_screen.dart';
 import 'screens/login_screen.dart';
+import 'screens/main_shell_screen.dart';
 import 'services/auth_service.dart';
 import 'services/course_service.dart';
 import 'services/module_service.dart';
+import 'services/user_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,6 +24,7 @@ class PlataformaCursosApp extends StatefulWidget {
 class _PlataformaCursosAppState extends State<PlataformaCursosApp> {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   late final AuthService _authService;
+  late final UserService _userService;
   late final CourseService _courseService;
   late final ModuleService _moduleService;
   AuthUser? _currentUser;
@@ -33,6 +35,7 @@ class _PlataformaCursosAppState extends State<PlataformaCursosApp> {
     super.initState();
     final apiClient = ApiClient(onUnauthorized: _handleUnauthorized);
     _authService = AuthService(apiClient: apiClient);
+    _userService = UserService(apiClient: apiClient);
     _courseService = CourseService(apiClient: apiClient);
     _moduleService = ModuleService(apiClient: apiClient);
     _restoreSession();
@@ -82,10 +85,14 @@ class _PlataformaCursosAppState extends State<PlataformaCursosApp> {
               body: Center(child: CircularProgressIndicator()),
             )
           : _currentUser != null
-              ? CourseCatalogScreen(
+              ? MainShellScreen(
                   user: _currentUser!,
+                  authService: _authService,
+                  userService: _userService,
                   courseService: _courseService,
                   moduleService: _moduleService,
+                  onUserUpdated: (updated) =>
+                      setState(() => _currentUser = updated),
                   onLogout: _handleLogout,
                 )
               : LoginScreen(

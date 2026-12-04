@@ -6,6 +6,7 @@ import '../services/auth_service.dart';
 import '../services/course_service.dart';
 import '../services/module_service.dart';
 import '../widgets/blocks/block_renderer_widget.dart';
+import '../widgets/social_share_card_dialog.dart';
 import 'module_editor_screen.dart';
 
 class ModuleViewScreen extends StatefulWidget {
@@ -129,6 +130,49 @@ class _ModuleViewScreenState extends State<ModuleViewScreen> {
       );
   }
 
+  Future<void> _showCelebrationDialog({
+    required String title,
+    required String subtitle,
+    required String highlightText,
+  }) async {
+    final shouldContinue = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        icon: Icon(
+          Icons.emoji_events_rounded,
+          size: 44,
+          color: Colors.amber.shade700,
+        ),
+        title: Text(title),
+        content: Text(subtitle),
+        actions: [
+          OutlinedButton.icon(
+            onPressed: () {
+              SocialShareCardDialog.show(
+                dialogContext,
+                badgeTitle: title,
+                highlightText: highlightText,
+                subtitle: subtitle,
+                username: widget.user.username,
+              );
+            },
+            icon: const Icon(Icons.share),
+            label: const Text('Compartir logro'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Continuar al temario'),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldContinue == true && mounted) {
+      Navigator.of(context).pop(true);
+    }
+  }
+
   Future<void> _completeRegularModule() async {
     final module = _module;
     final courseService = widget.courseService;
@@ -141,10 +185,19 @@ class _ModuleViewScreenState extends State<ModuleViewScreen> {
 
     setState(() => _isSubmitting = true);
     try {
-      await courseService.completeModule(module.id, score: 100);
+      final result = await courseService.completeModule(module.id, score: 100);
       if (!mounted) return;
-      _showSnackBar('¡Módulo completado!');
-      Navigator.of(context).pop(true);
+      setState(() => _isSubmitting = false);
+      final passed = result['passed'] != false;
+      if (passed) {
+        await _showCelebrationDialog(
+          title: '¡Módulo completado!',
+          highlightText: module.title,
+          subtitle: 'Has completado este módulo exitosamente.',
+        );
+      } else {
+        Navigator.of(context).pop(true);
+      }
     } on CourseServiceException catch (e) {
       if (!mounted) return;
       setState(() => _isSubmitting = false);
@@ -172,33 +225,35 @@ class _ModuleViewScreenState extends State<ModuleViewScreen> {
     });
 
     try {
+      bool passed = score >= passingScore;
       if (widget.courseService != null) {
-        await widget.courseService!.completeModule(module.id, score: score);
+        final result = await widget.courseService!.completeModule(
+          module.id,
+          score: score,
+        );
+        if (result['passed'] is bool) {
+          passed = result['passed'] == true;
+        }
       }
       if (!mounted) return;
       setState(() => _isSubmitting = false);
 
-      final passed = score >= passingScore;
-      await showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(passed ? '¡Examen aprobado!' : 'Examen no aprobado'),
-          content: Text(
-            passed
-                ? '¡Examen aprobado con $score%!'
-                : 'Obtuviste $score% (mínimo requerido: $passingScore%). Debes repetir todo el examen.',
-          ),
-          actions: [
-            if (passed)
-              FilledButton(
-                onPressed: () {
-                  Navigator.pop(dialogContext);
-                  Navigator.of(context).pop(true);
-                },
-                child: const Text('Volver al temario'),
-              )
-            else
+      if (passed) {
+        await _showCelebrationDialog(
+          title: '¡Examen aprobado con $score%!',
+          highlightText: module.title,
+          subtitle: 'Superaste la nota mínima de $passingScore%.',
+        );
+      } else {
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Examen no aprobado'),
+            content: Text(
+              'Obtuviste $score% (mínimo requerido: $passingScore%). Debes repetir todo el examen.',
+            ),
+            actions: [
               FilledButton(
                 onPressed: () {
                   Navigator.pop(dialogContext);
@@ -206,9 +261,10 @@ class _ModuleViewScreenState extends State<ModuleViewScreen> {
                 },
                 child: const Text('Reintentar examen completo'),
               ),
-          ],
-        ),
-      );
+            ],
+          ),
+        );
+      }
     } on CourseServiceException catch (e) {
       if (!mounted) return;
       setState(() => _isSubmitting = false);

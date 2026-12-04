@@ -8,6 +8,9 @@ class CourseSummary {
   final bool isPublished;
   final int totalModules;
   final int completedModules;
+  final bool isEnrolled;
+  final bool isCompleted;
+  final bool isPaid;
 
   const CourseSummary({
     required this.id,
@@ -19,22 +22,35 @@ class CourseSummary {
     this.isPublished = false,
     this.totalModules = 0,
     this.completedModules = 0,
+    this.isEnrolled = false,
+    this.isCompleted = false,
+    this.isPaid = false,
   });
 
   double get progressRatio =>
       totalModules == 0 ? 0.0 : completedModules / totalModules;
 
   factory CourseSummary.fromJson(Map<String, dynamic> json) {
+    final total = (json['totalModules'] as num?)?.toInt() ?? 0;
+    final completed = (json['completedModules'] as num?)?.toInt() ?? 0;
+    final parsedPrice = _parseDouble(json['price']);
+
     return CourseSummary(
       id: json['id']?.toString() ?? '',
       title: json['title']?.toString() ?? 'Curso',
       description: json['description']?.toString(),
       bannerUrl: json['bannerUrl']?.toString(),
       promoVideoUrl: json['promoVideoUrl']?.toString(),
-      price: _parseDouble(json['price']),
+      price: parsedPrice,
       isPublished: json['isPublished'] == true,
-      totalModules: (json['totalModules'] as num?)?.toInt() ?? 0,
-      completedModules: (json['completedModules'] as num?)?.toInt() ?? 0,
+      totalModules: total,
+      completedModules: completed,
+      isEnrolled: json['isEnrolled'] == true,
+      isCompleted: json['isCompleted'] is bool
+          ? json['isCompleted'] == true
+          : (total > 0 && completed >= total),
+      isPaid:
+          json['isPaid'] is bool ? json['isPaid'] == true : parsedPrice > 0,
     );
   }
 

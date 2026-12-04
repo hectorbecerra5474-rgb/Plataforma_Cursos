@@ -334,4 +334,21 @@ void main() {
     expect(evaluated, isTrue);
     expect(find.text('Explicación oculta antes de enviar'), findsNothing);
   });
+
+  test('CourseSummary parses isEnrolled, isCompleted, and isPaid flags', () {
+    final paidCompleted = CourseSummary.fromJson({
+      'id': 'c1',
+      'title': 'Curso Pro',
+      'price': 25,
+      'totalModules': 3,
+      'completedModules': 3,
+      'isEnrolled': true,
+      'isCompleted': true,
+      'isPaid': true,
+    });
+
+    expect(paidCompleted.isEnrolled, true);
+    expect(paidCompleted.isCompleted, true);
+    expect(paidCompleted.isPaid, true);
+  });
 }
